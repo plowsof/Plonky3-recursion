@@ -375,6 +375,116 @@ where
         })
     }
 
+    /// Like [`Self::new`], but the output statement is derived from the child's verified statement by
+    /// `derive`, which may allocate private inputs (their values go to [`Self::prove_with_private`]).
+    pub fn new_derived(
+        source: TrustedPreparedSource<'air, '_, InSC, A>,
+        output_config: OutSC,
+        backend: B,
+        params: ProveNextLayerParams,
+        output_schema: &StatementSchema,
+        derive: impl FnOnce(&mut CircuitBuilder<InSC::Challenge>, &[crate::Target]) -> alloc::vec::Vec<crate::Target>,
+    ) -> Result<Self, VerificationError> {
+        match &source {
+            TrustedPreparedSource::UniStark {
+                config,
+                proof,
+                public_inputs,
+                preprocessed_commit,
+                ..
+            } => <B as PreparedPcsRecursionBackend<InSC, A, D>>::preflight_input(
+                &backend,
+                config,
+                &PreparedInput::UniStark {
+                    proof,
+                    public_inputs,
+                    preprocessed_commit: preprocessed_commit.as_ref(),
+                },
+            )?,
+            TrustedPreparedSource::BatchStark {
+                verifier, proof, ..
+            } => backend.preflight_trusted_batch(verifier, proof)?,
+        }
+        let statement_layout = match &source {
+            TrustedPreparedSource::UniStark { public_inputs, .. } => {
+                let schema =
+                    StatementSchema::try_new(vec![StatementField::Base; public_inputs.len()])
+                        .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+                super::TrustedChildStatementLayout::uni(public_inputs.len(), schema)?
+            }
+            TrustedPreparedSource::BatchStark { verifier, .. } => {
+                super::TrustedChildStatementLayout::batch(verifier.statement_layout())
+            }
+        };
+        let source = TrustedConstruction::<InSC, A>::new(source)?;
+        let prev = source.authority.recursion_input(&source.input)?;
+        let contract = capture_trusted_input_contract::<InSC, A, B, D>(
+            &backend,
+            &source.authority,
+            &source.input,
+            &prev,
+        )?;
+
+        let mut builder = CircuitBuilder::new();
+        <B as PcsRecursionBackend<InSC, A, D>>::prepare_circuit(
+            &backend,
+            source.authority.config(),
+            &mut builder,
+        )?;
+        let result = match (&source.authority, &source.input) {
+            (TrustedChildAuthority::Uni { .. }, TrustedPreparedInput::UniStark { .. }) => {
+                backend.build_verifier_circuit(&prev, source.authority.config(), &mut builder)?
+            }
+            (
+                TrustedChildAuthority::Batch { verifier, .. },
+                TrustedPreparedInput::BatchStark { proof, statement },
+            ) => backend.build_trusted_batch_verifier_circuit(
+                verifier,
+                proof,
+                statement,
+                &mut builder,
+            )?,
+            _ => unreachable!(),
+        };
+        backend.constrain_trusted_preprocessing(
+            &mut builder,
+            &result,
+            source.authority.expected_preprocessed(),
+        )?;
+        backend
+            .verified_statement_targets(&result, &statement_layout, &builder)?
+            .install_derived::<Val<OutSC>>(&mut builder, output_schema, derive)?;
+        let circuit = builder.build().map_err(VerificationError::CircuitBuilder)?;
+        let prep = prepare_prover_with_statement::<OutSC, BatchOnly, B, D>(
+            &circuit,
+            &output_config,
+            &backend,
+            &params,
+            output_schema,
+        )?;
+        Ok(Self {
+            child: source.authority,
+            contract,
+            circuit,
+            result,
+            backend,
+            params,
+            prep,
+        })
+    }
+
+    /// [`Self::prove`] with values for the private inputs a [`Self::new_derived`] statement allocated.
+    pub fn prove_with_private(
+        &self,
+        input: TrustedPreparedInput<'_, InSC>,
+        extra_private: &[InSC::Challenge],
+    ) -> Result<RecursionOutput<OutSC>, VerificationError>
+    where
+        p3_batch_stark::BatchProof<OutSC>: ProvingMaybeSend,
+    {
+        self.prove_inner(input, extra_private)
+    }
+
     pub fn check_input(
         &self,
         input: &TrustedPreparedInput<'_, InSC>,
@@ -395,10 +505,22 @@ where
     where
         p3_batch_stark::BatchProof<OutSC>: ProvingMaybeSend,
     {
+        self.prove_inner(input, &[])
+    }
+
+    fn prove_inner(
+        &self,
+        input: TrustedPreparedInput<'_, InSC>,
+        extra_private: &[InSC::Challenge],
+    ) -> Result<RecursionOutput<OutSC>, VerificationError>
+    where
+        p3_batch_stark::BatchProof<OutSC>: ProvingMaybeSend,
+    {
         self.check_input(&input)?;
         let prev = self.child.recursion_input(&input)?;
         let public = self.result.pack_public_inputs(&prev)?;
-        let private = self.result.pack_private_inputs(&prev)?;
+        let mut private = self.result.pack_private_inputs(&prev)?;
+        private.extend_from_slice(extra_private);
         let mut runner = self.circuit.runner();
         runner
             .set_public_inputs(&public)

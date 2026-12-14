@@ -102,6 +102,28 @@ impl<F: Field> VerifiedStatementTargets<F> {
         )
     }
 
+    /// Consume this capability to install a statement derived from the verified values.
+    ///
+    /// `derive` gets the verified base targets and returns the base targets of a statement with
+    /// `schema`; any relation between them is whatever constraints `derive` adds. The verified values
+    /// themselves are not exported.
+    pub fn install_derived<BF>(
+        self,
+        builder: &mut CircuitBuilder<F>,
+        schema: &StatementSchema,
+        derive: impl FnOnce(&mut CircuitBuilder<F>, &[ExprId]) -> Vec<ExprId>,
+    ) -> Result<(), CircuitBuilderError>
+    where
+        BF: PrimeField64,
+        F: ExtensionField<BF> + PrimeCharacteristicRing + Eq + Hash,
+    {
+        if !Arc::ptr_eq(&self.builder_capability, &builder.statement_target_capability) {
+            return Err(CircuitBuilderError::StatementTargetCapabilityMismatch);
+        }
+        let derived = derive(builder, &self.base_targets);
+        builder.set_statement_base_targets::<BF>(&self.builder_capability, schema, &derived)
+    }
+
     /// Consume two capabilities to install one ordered left-then-right aggregation statement.
     pub fn install_ordered_aggregation<BF>(
         left: Self,
