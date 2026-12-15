@@ -448,6 +448,40 @@ where
     )
 }
 
+/// Salt limbs as the hash should take them. A D=1 permutation in an extension circuit absorbs each
+/// lifted base value as is, so nothing else would use a salt limb (a private input) in an ALU row
+/// and the `WitnessChecks` bus would have no creator for it. `(salt + 1) - 1` gives each limb that
+/// row and passes the same value on. (The builder folds `x * 1` and `x + 0` away, not this.) Wider
+/// permutations recompose the salt through the ALU already, so they get it unchanged.
+fn salts_for_hash<F, EF>(
+    circuit: &mut CircuitBuilder<EF>,
+    permutation_config: &PermConfig,
+    salts: Option<&[Vec<Target>]>,
+) -> Option<Vec<Vec<Target>>>
+where
+    F: Field,
+    EF: ExtensionField<F>,
+{
+    let salts = salts?;
+    if permutation_config.d() != 1 || <EF as BasedVectorSpace<F>>::DIMENSION == 1 {
+        return Some(salts.to_vec());
+    }
+    let one = circuit.define_const(EF::ONE);
+    Some(
+        salts
+            .iter()
+            .map(|salt| {
+                salt.iter()
+                    .map(|&limb| {
+                        let lifted = circuit.add(limb, one);
+                        circuit.sub(lifted, one)
+                    })
+                    .collect()
+            })
+            .collect(),
+    )
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "shared MMCS body adds caller-resolved policy"
@@ -505,6 +539,8 @@ where
     // Build digests for path_depth levels (the Merkle path below the cap) plus one
     // extra level for matrices whose heights match the cap level. In the native MMCS,
     // these cap-level rows are injected after the last sibling compression.
+    let salts_owned = salts_for_hash::<F, EF>(circuit, &permutation_config, salts);
+    let salts = salts_owned.as_deref();
     let digest_levels = path_depth + 1;
     let mut formatted_digests = vec![vec![]; digest_levels];
     for (i, digest) in formatted_digests.iter_mut().enumerate() {
@@ -601,6 +637,8 @@ where
         .sorted_by_key(|(_, dims)| Reverse(dims.height))
         .peekable();
 
+    let salts_owned = salts_for_hash::<F, EF>(circuit, &permutation_config, salts);
+    let salts = salts_owned.as_deref();
     let digest_levels = path_depth + 1;
     let mut formatted_digests = vec![vec![]; digest_levels];
     for (i, digest) in formatted_digests.iter_mut().enumerate() {
@@ -951,6 +989,28 @@ where
             }
         })
         .collect()
+}
+
+/// [`convert_merkle_proof_to_siblings`] for the permutation that will absorb the siblings. A D=1
+/// permutation in an extension circuit takes one lifted base value per slot, so the digest is
+/// embedded per element even when its width divides the extension degree (eight bases and an
+/// octic `EF` would otherwise pack into one limb).
+fn merkle_siblings_for<F, EF, const DIGEST_ELEMS: usize>(
+    opening_proof: &[[F; DIGEST_ELEMS]],
+    permutation_config: PermConfig,
+) -> Vec<Vec<EF>>
+where
+    F: Field,
+    EF: ExtensionField<F> + BasedVectorSpace<F>,
+{
+    if permutation_config.d() == 1 && EF::DIMENSION > 1 {
+        opening_proof
+            .iter()
+            .map(|digest| digest.iter().map(|&b| EF::from(b)).collect())
+            .collect()
+    } else {
+        convert_merkle_proof_to_siblings::<F, EF, DIGEST_ELEMS>(opening_proof)
+    }
 }
 
 /// The Merkle authentication paths one FRI query needs, in the order the verifier circuit's MMCS
@@ -1891,7 +1951,7 @@ where
     F: Field,
     EF: ExtensionField<F> + BasedVectorSpace<F>,
 {
-    for sibling in convert_merkle_proof_to_siblings::<F, EF, DIGEST_ELEMS>(path) {
+    for sibling in merkle_siblings_for::<F, EF, DIGEST_ELEMS>(path, permutation_config) {
         if *op_idx >= op_ids.len() {
             return Err("More siblings in proof than op_ids provided");
         }
@@ -2480,7 +2540,7 @@ where
     F: Field,
     EF: ExtensionField<F> + BasedVectorSpace<F>,
 {
-    let siblings = convert_merkle_proof_to_siblings::<F, EF, DIGEST_ELEMS>(opening_proof);
+    let siblings = merkle_siblings_for::<F, EF, DIGEST_ELEMS>(opening_proof, permutation_config);
     let sibling_limb_len = siblings.first().map(Vec::len).unwrap_or(0);
     let mut sibling_idx = 0usize;
     while sibling_idx < siblings.len() {
