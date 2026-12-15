@@ -171,12 +171,13 @@ fn run_native_proof_in_pool<R>(
 /// Returns the witness-bus dimension for a D=1 Poseidon config given the circuit's extension
 /// degree, or `None` if the scale is not supported.
 ///
-/// Currently supported: 1 (base-field circuit) and 5 (KoalaBear quintic).
+/// Currently supported: 1 (base-field circuit), 5 (KoalaBear quintic) and 8 (KoalaBear degree 8).
 #[inline]
 const fn poseidon_d1_witness_bus_dim(witness_ctl_scale: u32) -> Option<u32> {
     match witness_ctl_scale {
         1 => Some(1),
         5 => Some(5),
+        8 => Some(8),
         _ => None,
     }
 }
@@ -3199,6 +3200,20 @@ where
     ))]
 }
 
+/// Create Poseidon2 table provers for KoalaBear `D = 8` circuit traces (base-field Poseidon).
+pub fn poseidon2_table_provers_d8<SC>(config: Poseidon2Config) -> Vec<Box<dyn TableProver<SC>>>
+where
+    SC: StarkGenericConfig + 'static + Send + Sync,
+    Val<SC>: StarkField + BinomiallyExtendable<4>,
+    SymbolicExpressionExt<Val<SC>, SC::Challenge>:
+        Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
+{
+    vec![Box::new(Poseidon2Prover::new(
+        config,
+        ConstraintProfile::Standard,
+    ))]
+}
+
 /// Poseidon2 AIR builders for D=2 (e.g. Goldilocks).
 pub fn poseidon2_air_builders_d2<SC>() -> Vec<Box<dyn NpoAirBuilder<SC, 2>>>
 where
@@ -3230,6 +3245,17 @@ where
         Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
 {
     vec![Box::new(Poseidon2AirBuilder::<5>)]
+}
+
+/// Poseidon2 AIR builders for KoalaBear `D = 8` circuit traces.
+pub fn poseidon2_air_builders_d8<SC>() -> Vec<Box<dyn NpoAirBuilder<SC, 8>>>
+where
+    SC: StarkGenericConfig + 'static + Send + Sync,
+    Val<SC>: StarkField,
+    SymbolicExpressionExt<Val<SC>, SC::Challenge>:
+        Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
+{
+    vec![Box::new(Poseidon2AirBuilder::<8>)]
 }
 
 /// Poseidon1 AIR builders for the given extension degree `D` (typically `2` or `4`).

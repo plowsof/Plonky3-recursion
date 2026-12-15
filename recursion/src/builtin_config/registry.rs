@@ -26,6 +26,7 @@ pub enum SuiteIdV1 {
     GoldilocksD2Poseidon1BinaryFri = 0x0106,
     KoalaBearD5Poseidon2BinaryFri = 0x0107,
     KoalaBearD5Poseidon1BinaryFri = 0x0108,
+    KoalaBearD8Poseidon2BinaryFri = 0x0109,
     BabyBearD4Poseidon2QuaternaryFri = 0x0201,
     KoalaBearD4Poseidon2QuaternaryFri = 0x0202,
     GoldilocksD2Poseidon2QuaternaryFri = 0x0203,
@@ -37,12 +38,13 @@ pub enum SuiteIdV1 {
     GoldilocksD2Poseidon2RandomCodewordFri = 0x0305,
     GoldilocksD2Poseidon1RandomCodewordFri = 0x0306,
     KoalaBearD4Poseidon2SaltedFri = 0x0401,
+    KoalaBearD8Poseidon2SaltedFri = 0x0402,
     BabyBearD4Poseidon2Whir = 0x0501,
     KoalaBearD4Poseidon2Whir = 0x0502,
 }
 
 impl SuiteIdV1 {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 23] = [
         Self::BabyBearD4Poseidon2BinaryFri,
         Self::BabyBearD4Poseidon1BinaryFri,
         Self::KoalaBearD4Poseidon2BinaryFri,
@@ -51,6 +53,7 @@ impl SuiteIdV1 {
         Self::GoldilocksD2Poseidon1BinaryFri,
         Self::KoalaBearD5Poseidon2BinaryFri,
         Self::KoalaBearD5Poseidon1BinaryFri,
+        Self::KoalaBearD8Poseidon2BinaryFri,
         Self::BabyBearD4Poseidon2QuaternaryFri,
         Self::KoalaBearD4Poseidon2QuaternaryFri,
         Self::GoldilocksD2Poseidon2QuaternaryFri,
@@ -62,6 +65,7 @@ impl SuiteIdV1 {
         Self::GoldilocksD2Poseidon2RandomCodewordFri,
         Self::GoldilocksD2Poseidon1RandomCodewordFri,
         Self::KoalaBearD4Poseidon2SaltedFri,
+        Self::KoalaBearD8Poseidon2SaltedFri,
         Self::BabyBearD4Poseidon2Whir,
         Self::KoalaBearD4Poseidon2Whir,
     ];
@@ -80,6 +84,7 @@ impl SuiteIdV1 {
             0x0106 => Self::GoldilocksD2Poseidon1BinaryFri,
             0x0107 => Self::KoalaBearD5Poseidon2BinaryFri,
             0x0108 => Self::KoalaBearD5Poseidon1BinaryFri,
+            0x0109 => Self::KoalaBearD8Poseidon2BinaryFri,
             0x0201 => Self::BabyBearD4Poseidon2QuaternaryFri,
             0x0202 => Self::KoalaBearD4Poseidon2QuaternaryFri,
             0x0203 => Self::GoldilocksD2Poseidon2QuaternaryFri,
@@ -91,6 +96,7 @@ impl SuiteIdV1 {
             0x0305 => Self::GoldilocksD2Poseidon2RandomCodewordFri,
             0x0306 => Self::GoldilocksD2Poseidon1RandomCodewordFri,
             0x0401 => Self::KoalaBearD4Poseidon2SaltedFri,
+            0x0402 => Self::KoalaBearD8Poseidon2SaltedFri,
             0x0501 => Self::BabyBearD4Poseidon2Whir,
             0x0502 => Self::KoalaBearD4Poseidon2Whir,
             _ => return Err(BuiltinConfigError::UnsupportedSuite(raw)),
@@ -134,6 +140,9 @@ impl SuiteIdV1 {
             }
             Self::KoalaBearD5Poseidon1BinaryFri => {
                 (KoalaBear, 5, Poseidon1, 16, 8, 16, 8, 2, Fri, 0)
+            }
+            Self::KoalaBearD8Poseidon2BinaryFri => {
+                (KoalaBear, 8, Poseidon2, 16, 8, 16, 8, 2, Fri, 0)
             }
             Self::BabyBearD4Poseidon2QuaternaryFri => {
                 (BabyBear, 4, Poseidon2, 16, 8, 32, 24, 4, Fri, 0)
@@ -222,6 +231,9 @@ impl SuiteIdV1 {
             Self::KoalaBearD4Poseidon2SaltedFri => {
                 (KoalaBear, 4, Poseidon2, 16, 8, 16, 8, 2, SaltedFri, 4)
             }
+            Self::KoalaBearD8Poseidon2SaltedFri => {
+                (KoalaBear, 8, Poseidon2, 16, 8, 16, 8, 2, SaltedFri, 4)
+            }
             Self::BabyBearD4Poseidon2Whir => (BabyBear, 4, Poseidon2, 16, 8, 16, 8, 2, Whir, 0),
             Self::KoalaBearD4Poseidon2Whir => (KoalaBear, 4, Poseidon2, 16, 8, 16, 8, 2, Whir, 0),
         };
@@ -275,7 +287,9 @@ impl SuiteIdV1 {
             Self::GoldilocksD2Poseidon2BinaryFri | Self::GoldilocksD2Poseidon2RandomCodewordFri => {
                 PermConfig::poseidon2(P2::GOLDILOCKS_D2_W8)
             }
-            Self::KoalaBearD5Poseidon2BinaryFri => PermConfig::poseidon2(P2::KOALA_BEAR_D1_W16),
+            Self::KoalaBearD5Poseidon2BinaryFri
+            | Self::KoalaBearD8Poseidon2BinaryFri
+            | Self::KoalaBearD8Poseidon2SaltedFri => PermConfig::poseidon2(P2::KOALA_BEAR_D1_W16),
         }
     }
 }

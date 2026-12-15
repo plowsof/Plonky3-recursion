@@ -30,7 +30,7 @@ pub mod verifier;
 pub use backend::fri::FriRecursionConfig;
 /// FRI PCS backend for the unified recursion API. Use with [`prove_next_layer`] and a config implementing [`FriRecursionConfig`].
 pub use backend::{
-    FriRecursionBackend, FriRecursionBackendD5, FriRecursionBackendForExt,
+    FriRecursionBackend, FriRecursionBackendD5, FriRecursionBackendD8, FriRecursionBackendForExt,
     replay_batch_layer_transcript, replay_recursion_input_transcript,
 };
 pub use challenger::{BinaryQueryContinuation, BinaryTower128Challenger, CircuitChallenger};

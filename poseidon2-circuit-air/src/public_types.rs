@@ -250,6 +250,16 @@ impl KoalaBearD1Width16 {
         )
         .with_min_height(min_height)
     }
+    pub fn default_air_with_preprocessed_witness_bus8(
+        preprocessed: Vec<KoalaBear>,
+        min_height: usize,
+    ) -> Poseidon2CircuitAirKoalaBearD1Width16WitnessBus8 {
+        Poseidon2CircuitAirKoalaBearD1Width16WitnessBus8::new_with_preprocessed(
+            Self::round_constants(),
+            preprocessed,
+        )
+        .with_min_height(min_height)
+    }
 }
 
 /// Configuration for KoalaBear with a quartic extension and a 16-element
@@ -377,6 +387,16 @@ impl KoalaBearD1Width32 {
         min_height: usize,
     ) -> Poseidon2CircuitAirKoalaBearD1Width32WitnessBus5 {
         Poseidon2CircuitAirKoalaBearD1Width32WitnessBus5::new_with_preprocessed(
+            Self::round_constants(),
+            preprocessed,
+        )
+        .with_min_height(min_height)
+    }
+    pub fn default_air_with_preprocessed_witness_bus8(
+        preprocessed: Vec<KoalaBear>,
+        min_height: usize,
+    ) -> Poseidon2CircuitAirKoalaBearD1Width32WitnessBus8 {
+        Poseidon2CircuitAirKoalaBearD1Width32WitnessBus8::new_with_preprocessed(
             Self::round_constants(),
             preprocessed,
         )
@@ -546,6 +566,22 @@ pub type Poseidon2CircuitAirKoalaBearD1Width16WitnessBus5 = Poseidon2CircuitAir<
     5,
 >;
 
+/// [`KoalaBearD1Width16`] with witness-bus keys padded to degree-8 width (for EF8 + base Poseidon).
+pub type Poseidon2CircuitAirKoalaBearD1Width16WitnessBus8 = Poseidon2CircuitAir<
+    KoalaBear,
+    GenericPoseidon2LinearLayersKoalaBear,
+    { KoalaBearD1Width16::D },
+    { KoalaBearD1Width16::WIDTH },
+    { KoalaBearD1Width16::WIDTH_EXT },
+    { KoalaBearD1Width16::RATE_EXT },
+    { KoalaBearD1Width16::CAPACITY_EXT },
+    { KoalaBearD1Width16::SBOX_DEGREE },
+    { KoalaBearD1Width16::SBOX_REGISTERS },
+    { KoalaBearD1Width16::HALF_FULL_ROUNDS },
+    { KoalaBearD1Width16::PARTIAL_ROUNDS },
+    8,
+>;
+
 /// KoalaBear Poseidon2 circuit AIR with quartic extension and 16-element state.
 pub type Poseidon2CircuitAirKoalaBearD4Width16 = Poseidon2CircuitAir<
     KoalaBear,
@@ -608,6 +644,22 @@ pub type Poseidon2CircuitAirKoalaBearD1Width32WitnessBus5 = Poseidon2CircuitAir<
     { KoalaBearD1Width32::HALF_FULL_ROUNDS },
     { KoalaBearD1Width32::PARTIAL_ROUNDS },
     5,
+>;
+
+/// [`KoalaBearD1Width32`] with witness-bus keys padded to degree-8 width (for EF8 + base Poseidon).
+pub type Poseidon2CircuitAirKoalaBearD1Width32WitnessBus8 = Poseidon2CircuitAir<
+    KoalaBear,
+    GenericPoseidon2LinearLayersKoalaBear,
+    { KoalaBearD1Width32::D },
+    { KoalaBearD1Width32::WIDTH },
+    { KoalaBearD1Width32::WIDTH_EXT },
+    { KoalaBearD1Width32::RATE_EXT },
+    { KoalaBearD1Width32::CAPACITY_EXT },
+    { KoalaBearD1Width32::SBOX_DEGREE },
+    { KoalaBearD1Width32::SBOX_REGISTERS },
+    { KoalaBearD1Width32::HALF_FULL_ROUNDS },
+    { KoalaBearD1Width32::PARTIAL_ROUNDS },
+    8,
 >;
 
 /// KoalaBear Poseidon2 circuit AIR with quartic extension and 32-element state (arity-4 compression).

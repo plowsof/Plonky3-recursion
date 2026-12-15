@@ -10,7 +10,8 @@ use p3_circuit_prover::batch_stark_prover::{
     BatchStarkProof, CircuitVerifier, RecomposeAirBuilder, RecomposeProver,
     lookups_for_circuit_table_air, poseidon1_air_builders_d5, poseidon1_air_builders_for_configs,
     poseidon1_preprocessor, poseidon1_table_provers_d5, poseidon2_air_builders_d5,
-    poseidon2_air_builders_for_configs, poseidon2_preprocessor, poseidon2_table_provers_d5,
+    poseidon2_air_builders_d8, poseidon2_air_builders_for_configs, poseidon2_preprocessor,
+    poseidon2_table_provers_d5, poseidon2_table_provers_d8,
     recompose_preprocessor,
 };
 use p3_circuit_prover::common::{NpoAirBuilder, NpoPreprocessor};
@@ -590,6 +591,24 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
         );
         FriRecursionBackendD5(Self::new(challenger_perm_config))
     }
+
+    /// For KoalaBear degree-8 extension (`D = 8`). Use when `SC::Challenge` is
+    /// `BinomialExtensionField<KoalaBear, 8>`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the challenger config is not D=1. The degree-8 challenger operates
+    /// entirely in the base field, so a D=1 (base-field) permutation config is
+    /// required (e.g. `KoalaBearD1Width16`).
+    pub fn new_d8(challenger_perm_config: C) -> FriRecursionBackendD8<WIDTH, RATE, C> {
+        assert!(
+            challenger_perm_config.extension_degree() == 1
+                && challenger_perm_config.as_poseidon2().is_some(),
+            "new_d8 requires a D=1 (base-field) Poseidon2 challenger config; \
+             the degree-8 challenger operates in the base field"
+        );
+        FriRecursionBackendD8(Self::new(challenger_perm_config))
+    }
 }
 
 /// FRI recursion backend tagged with batch/extension field degree `D` (e.g. `2` or `4`).
@@ -607,6 +626,17 @@ pub struct FriRecursionBackendForExt<
 /// FRI backend for KoalaBear quintic extension (`D = 5`).
 #[derive(Clone)]
 pub struct FriRecursionBackendD5<
+    const WIDTH: usize = 16,
+    const RATE: usize = 8,
+    C: ChallengerPermConfig = Poseidon2Config,
+>(
+    /// The inner backend holding the challenger permutation config.
+    pub(crate) FriRecursionBackend<WIDTH, RATE, C>,
+);
+
+/// FRI backend for KoalaBear degree-8 extension (`D = 8`).
+#[derive(Clone)]
+pub struct FriRecursionBackendD8<
     const WIDTH: usize = 16,
     const RATE: usize = 8,
     C: ChallengerPermConfig = Poseidon2Config,
@@ -656,6 +686,29 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
     }
 
     /// Return the policy retained by this quintic backend.
+    pub const fn limits(&self) -> &VerifierLimits {
+        self.0.limits()
+    }
+}
+
+impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
+    FriRecursionBackendD8<WIDTH, RATE, C>
+{
+    /// Omit configured extra Poseidon2 tables from the next input manifest only; output
+    /// registration remains unchanged for a mixed-shape bridge.
+    pub fn without_extra_poseidon2_input_tables(mut self) -> Self {
+        self.0 = self.0.without_extra_poseidon2_input_tables();
+        self
+    }
+
+    /// Override the finite verifier-owned operational policy.
+    #[must_use]
+    pub fn with_limits(mut self, limits: VerifierLimits) -> Self {
+        self.0 = self.0.with_limits(limits);
+        self
+    }
+
+    /// Return the policy retained by this degree-8 backend.
     pub const fn limits(&self) -> &VerifierLimits {
         self.0.limits()
     }
@@ -779,6 +832,7 @@ where
             2 => plan_fri_batch_for_degree::<SC, A, 2>(config, prev, provers)?,
             4 => plan_fri_batch_for_degree::<SC, A, 4>(config, prev, provers)?,
             5 => plan_fri_batch_for_degree::<SC, A, 5>(config, prev, provers)?,
+            8 => plan_fri_batch_for_degree::<SC, A, 8>(config, prev, provers)?,
             degree => {
                 return Err(VerificationError::InvalidProofShape(format!(
                     "unsupported batch proof ext_degree {degree}"
@@ -909,6 +963,23 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
 {
     /// Register an additional D=1 Poseidon2 table config that can appear in
     /// proofs verified by quintic recursive circuits (e.g. a wide MMCS config).
+    pub fn with_extra_poseidon2_table(mut self, config: Poseidon2Config) -> Self {
+        self.0 = self.0.with_extra_poseidon2_table(config);
+        self
+    }
+
+    /// See [`FriRecursionBackend::without_shared_challenger_perm_table`].
+    pub fn without_shared_challenger_perm_table(mut self) -> Self {
+        self.0 = self.0.without_shared_challenger_perm_table();
+        self
+    }
+}
+
+impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
+    FriRecursionBackendD8<WIDTH, RATE, C>
+{
+    /// Register an additional D=1 Poseidon2 table config that can appear in
+    /// proofs verified by degree-8 recursive circuits (e.g. a wide MMCS config).
     pub fn with_extra_poseidon2_table(mut self, config: Poseidon2Config) -> Self {
         self.0 = self.0.with_extra_poseidon2_table(config);
         self
@@ -1325,6 +1396,26 @@ where
                     WIDTH,
                     RATE,
                     5,
+                >(
+                    config,
+                    circuit,
+                    proof,
+                    config.pcs_verifier_params(),
+                    common_data,
+                    &lookup_gadget,
+                    backend.challenger_perm_config,
+                    non_primitive_provers,
+                )?,
+                8 => verify_p3_batch_proof_circuit::<
+                    SC,
+                    SC::Commitment,
+                    SC::InputProof,
+                    SC::OpeningProof,
+                    _,
+                    _,
+                    WIDTH,
+                    RATE,
+                    8,
                 >(
                     config,
                     circuit,
@@ -2187,6 +2278,250 @@ where
     }
 }
 
+impl<SC, A, const WIDTH: usize, const RATE: usize, C> PcsRecursionBackend<SC, A, 8>
+    for FriRecursionBackendD8<WIDTH, RATE, C>
+where
+    SC::Challenger: p3_challenger::GrindingChallenger<Witness = p3_uni_stark::Val<SC>>,
+    SC: FriRecursionConfig + Send + Sync + 'static,
+    A: RecursiveAir<Val<SC>, SC::Challenge, LogUpGadget>,
+    C: ChallengerPermConfig + Copy + 'static,
+    Val<SC>: PrimeField64 + StarkField + BinomiallyExtendable<4>,
+    Poseidon1Preprocessor: NpoPreprocessor<Val<SC>>,
+    Poseidon2Preprocessor: NpoPreprocessor<Val<SC>>,
+    Poseidon2SharedPreprocessor: NpoPreprocessor<Val<SC>>,
+    RecomposePreprocessor: NpoPreprocessor<Val<SC>>,
+    SC::Challenge: BasedVectorSpace<Val<SC>>
+        + From<Val<SC>>
+        + ExtensionField<Val<SC>>
+        + PrimeCharacteristicRing
+        + ExtractBinomialW<Val<SC>>,
+    <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain: Clone,
+    SymbolicExpressionExt<Val<SC>, SC::Challenge>:
+        From<p3_uni_stark::SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
+    SC::Pcs: RecursivePcs<
+            SC,
+            SC::InputProof,
+            SC::OpeningProof,
+            SC::Commitment,
+            <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain,
+            VerifierParams = FriVerifierParams,
+        >,
+    SC::Commitment: CheckedFriCommitment<SC::Challenge>,
+    SC::OpeningProof: CheckedFriOpening<SC::Challenge, SC::Commitment>,
+{
+    type VerifierResult = CheckedFriVerifierResult<SC>;
+
+    fn validate_input(
+        &self,
+        config: &SC,
+        prev: &RecursionInput<'_, SC, A>,
+    ) -> Result<(), VerificationError> {
+        let provers = match prev {
+            RecursionInput::BatchStark { proof, .. } => {
+                PcsRecursionBackend::<SC, A, 8>::input_table_provers(
+                    self,
+                    proof.ext_degree,
+                    &proof
+                        .non_primitives
+                        .iter()
+                        .map(|entry| entry.op_type.clone())
+                        .collect::<Vec<_>>(),
+                )
+            }
+            _ => Vec::new(),
+        };
+        preflight_fri_context(config, prev, &provers).map(|_| ())
+    }
+
+    fn preflight_input(
+        &self,
+        config: &SC,
+        prev: &RecursionInput<'_, SC, A>,
+    ) -> Result<(), VerificationError> {
+        preflight_fri_input(config, &self.0.limits, prev)
+    }
+
+    /// # Errors
+    /// Propagates any error while enabling the verifier operations required by the config.
+    fn prepare_circuit(
+        &self,
+        config: &SC,
+        circuit: &mut CircuitBuilder<SC::Challenge>,
+    ) -> Result<(), VerificationError> {
+        config.prepare_circuit_for_verification(circuit)
+    }
+
+    fn build_verifier_circuit(
+        &self,
+        prev: &RecursionInput<'_, SC, A>,
+        config: &SC,
+        circuit: &mut CircuitBuilder<SC::Challenge>,
+    ) -> Result<Self::VerifierResult, VerificationError> {
+        preflight_fri_input(config, &self.0.limits, prev)?;
+        let provers = match prev {
+            RecursionInput::BatchStark { proof, .. } => {
+                PcsRecursionBackend::<SC, A, 8>::input_table_provers(
+                    self,
+                    proof.ext_degree,
+                    &proof
+                        .non_primitives
+                        .iter()
+                        .map(|entry| entry.op_type.clone())
+                        .collect::<Vec<_>>(),
+                )
+            }
+            _ => Vec::new(),
+        };
+        build_verifier_circuit_impl(&self.0, prev, config, circuit, &provers)
+    }
+
+    fn set_private_data(
+        &self,
+        config: &SC,
+        runner: &mut CircuitRunner<'_, SC::Challenge>,
+        op_ids: &[NonPrimitiveOpId],
+        prev: &RecursionInput<'_, SC, A>,
+    ) -> Result<(), &'static str> {
+        preflight_fri_input(config, &self.0.limits, prev)
+            .map_err(|_| "FRI input exceeds verifier resource limits")?;
+        // The same plugin list `build_verifier_circuit` used, so the transcript is replayed
+        // against the AIRs the circuit was built for.
+        let provers = match prev {
+            RecursionInput::BatchStark { proof, .. } => {
+                PcsRecursionBackend::<SC, A, 8>::input_table_provers(
+                    self,
+                    proof.ext_degree,
+                    &proof
+                        .non_primitives
+                        .iter()
+                        .map(|entry| entry.op_type.clone())
+                        .collect::<Vec<_>>(),
+                )
+            }
+            _ => Vec::new(),
+        };
+        let transcript = replay_recursion_input_transcript(config, prev, &provers)
+            .map_err(|_| "Failed to replay the input proof's verifier transcript")?;
+        SC::with_fri_opening_proof(prev, move |opening_proof| {
+            SC::set_fri_private_data(config, runner, op_ids, opening_proof, transcript)
+        })
+    }
+
+    fn set_private_data_for_result(
+        &self,
+        config: &SC,
+        runner: &mut CircuitRunner<'_, SC::Challenge>,
+        result: &Self::VerifierResult,
+        prev: &RecursionInput<'_, SC, A>,
+    ) -> Result<(), &'static str> {
+        preflight_fri_input(config, &self.0.limits, prev)
+            .map_err(|_| "FRI input exceeds verifier resource limits")?;
+        result
+            .validate_config(config)
+            .map_err(|_| "FRI verifier configuration differs from retained authority")?;
+        result
+            .validate_replacement(prev)
+            .map_err(|_| "FRI replacement input failed retained contextual validation")?;
+        <Self as PcsRecursionBackend<SC, A, 8>>::set_private_data(
+            self,
+            config,
+            runner,
+            <Self::VerifierResult as VerifierCircuitResult<SC, A>>::op_ids(result),
+            prev,
+        )
+    }
+
+    fn non_primitive_preprocessors(&self) -> Vec<Box<dyn NpoPreprocessor<Val<SC>>>> {
+        let perm_prep = if self.0.challenger_perm_config.as_poseidon2().is_none()
+            && self.0.challenger_perm_config.as_poseidon1().is_some()
+        {
+            poseidon1_preprocessor::<Val<SC>>()
+        } else {
+            let configs: Vec<Poseidon2Config> = self
+                .0
+                .challenger_perm_config
+                .as_poseidon2()
+                .map(|config| {
+                    self.0
+                        .poseidon2_challenger_shape_configs(*config)
+                        .into_iter()
+                        .filter(|config| config.is_shared())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if configs.is_empty() {
+                poseidon2_preprocessor::<Val<SC>>()
+            } else {
+                Box::new(Poseidon2SharedPreprocessor::new(configs))
+            }
+        };
+        vec![perm_prep, recompose_preprocessor::<Val<SC>>(true)]
+    }
+
+    fn non_primitive_provers(&self, ext_degree: usize) -> Vec<Box<dyn TableProver<SC>>> {
+        if ext_degree == 8 {
+            // Every extension limb the verifier packs or unpacks goes through the
+            // `recompose/coeff` table, which publishes each coefficient on the bus alongside
+            // the packed limb. The plain recompose table therefore never carries a row, and a
+            // table with no rows is absent from the proof.
+            let mut provers = match (
+                self.0.challenger_perm_config.as_poseidon2(),
+                self.0.challenger_perm_config.as_poseidon1(),
+            ) {
+                (Some(c), _) => poseidon2_table_provers_d8(*c),
+                (_, Some(_)) => Vec::new(),
+                _ => Vec::new(),
+            };
+            for config in self.0.extra_poseidon2_table_configs_for_degree(1) {
+                provers.extend(poseidon2_table_provers_d8::<SC>(config));
+            }
+            provers.push(Box::new(RecomposeProver::<8>::new(
+                self.0.recompose_lanes,
+                true,
+            )));
+            provers
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn non_primitive_input_provers(
+        &self,
+        ext_degree: usize,
+        _op_types: &[p3_circuit::ops::NpoTypeId],
+    ) -> Vec<Box<dyn TableProver<SC>>> {
+        if self.0.expect_extra_poseidon2_input_tables {
+            return <Self as PcsRecursionBackend<SC, A, 8>>::non_primitive_provers(
+                self, ext_degree,
+            );
+        }
+        let mut input_backend = self.clone();
+        input_backend.0.extra_poseidon2_table_configs.clear();
+        <Self as PcsRecursionBackend<SC, A, 8>>::non_primitive_provers(&input_backend, ext_degree)
+    }
+
+    fn non_primitive_air_builders(&self) -> Vec<Box<dyn NpoAirBuilder<SC, 8>>> {
+        let mut builders = if self.0.challenger_perm_config.as_poseidon2().is_none()
+            && self.0.challenger_perm_config.as_poseidon1().is_some()
+        {
+            Vec::new()
+        } else if self
+            .0
+            .extra_poseidon2_table_configs_for_degree(1)
+            .is_empty()
+        {
+            poseidon2_air_builders_d8()
+        } else {
+            poseidon2_air_builders_for_configs::<SC, 8>(self.0.poseidon2_air_configs_for_degree(1))
+        };
+        builders.push(Box::new(RecomposeAirBuilder::<8>::new(
+            self.0.recompose_lanes,
+            true,
+        )));
+        builders
+    }
+}
+
 macro_rules! impl_prepared_fri_backend {
     ($backend:ty, $d:literal, $binomial_bound:path) => {
         impl<SC, A, const WIDTH: usize, const RATE: usize, C> PreparedPcsRecursionBackend<SC, A, $d>
@@ -2386,6 +2721,7 @@ macro_rules! impl_prepared_fri_backend {
                     2 => trusted_batch_tables::<SC, 2>(verifier, statement)?.public_values,
                     4 => trusted_batch_tables::<SC, 4>(verifier, statement)?.public_values,
                     5 => trusted_batch_tables::<SC, 5>(verifier, statement)?.public_values,
+                    8 => trusted_batch_tables::<SC, 8>(verifier, statement)?.public_values,
                     degree => {
                         return Err(VerificationError::InvalidProofShape(format!(
                             "unsupported trusted batch verifier ext_degree {degree}"
@@ -2405,6 +2741,7 @@ macro_rules! impl_prepared_fri_backend {
                     2 => preflight_trusted_fri_batch::<SC, A, 2>(verifier, proof, statement)?,
                     4 => preflight_trusted_fri_batch::<SC, A, 4>(verifier, proof, statement)?,
                     5 => preflight_trusted_fri_batch::<SC, A, 5>(verifier, proof, statement)?,
+                    8 => preflight_trusted_fri_batch::<SC, A, 8>(verifier, proof, statement)?,
                     _ => unreachable!(),
                 };
                 validate_batch_proof_native::<SC, SC::Commitment, SC::OpeningProof>(&proof.proof)?;
@@ -2436,6 +2773,7 @@ macro_rules! impl_prepared_fri_backend {
                     2 => build_for_degree!(2)?,
                     4 => build_for_degree!(4)?,
                     5 => build_for_degree!(5)?,
+                    8 => build_for_degree!(8)?,
                     _ => unreachable!(),
                 };
                 Ok(CheckedVerifierResult::new(
@@ -2473,6 +2811,10 @@ macro_rules! impl_prepared_fri_backend {
                     5 => (
                         replay_trusted_batch_layer_transcript::<SC, 5>(verifier, proof, statement)?,
                         trusted_batch_tables::<SC, 5>(verifier, statement)?.public_values,
+                    ),
+                    8 => (
+                        replay_trusted_batch_layer_transcript::<SC, 8>(verifier, proof, statement)?,
+                        trusted_batch_tables::<SC, 8>(verifier, statement)?.public_values,
                     ),
                     degree => {
                         return Err(VerificationError::InvalidProofShape(format!(
@@ -2555,5 +2897,10 @@ impl_prepared_fri_backend!(
 impl_prepared_fri_backend!(
     FriRecursionBackendD5<WIDTH, RATE, C>,
     5,
+    BinomiallyExtendable<4>
+);
+impl_prepared_fri_backend!(
+    FriRecursionBackendD8<WIDTH, RATE, C>,
+    8,
     BinomiallyExtendable<4>
 );

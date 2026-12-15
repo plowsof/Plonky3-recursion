@@ -149,6 +149,14 @@ ordinary_impl!(
     FieldEncoding::u32(),
     koala_bear_d5_poseidon1_binary
 );
+ordinary_impl!(
+    KoalaBearD8Poseidon2BinaryConfig,
+    KoalaBear,
+    BinomialExtensionField<KoalaBear, 8>,
+    8,
+    FieldEncoding::u32(),
+    koala_bear_d8_poseidon2_binary
+);
 ordinary_impl!(BabyBearD4Poseidon2QuaternaryConfig, BabyBear, BinomialExtensionField<BabyBear, 4>, 8, FieldEncoding::u32(), baby_bear_d4_poseidon2_quaternary);
 ordinary_impl!(KoalaBearD4Poseidon2QuaternaryConfig, KoalaBear, BinomialExtensionField<KoalaBear, 4>, 8, FieldEncoding::u32(), koala_bear_d4_poseidon2_quaternary);
 ordinary_impl!(GoldilocksD2Poseidon2QuaternaryConfig, Goldilocks, BinomialExtensionField<Goldilocks, 2>, 4, FieldEncoding::u64(), goldilocks_d2_poseidon2_quaternary);
@@ -294,6 +302,71 @@ where
     ) -> Result<p3_batch_stark::PcsProof<Self>, ArtifactError> {
         let codec = SaltedMerkleMmcsCodec::<KoalaBear, 8, 4>::new(Self::field_encoding());
         read_hiding_fri_proof::<KoalaBear, BinomialExtensionField<KoalaBear, 4>, _, _, _, _>(
+            reader,
+            Self::field_encoding(),
+            &codec,
+            &codec,
+        )
+    }
+}
+impl<R> private::Sealed for KoalaBearD8Poseidon2SaltedConfig<R> where
+    R: CryptoRng + SeedableRng + Send + Sync + 'static
+{
+}
+impl<R> BuiltinArtifactConfig for KoalaBearD8Poseidon2SaltedConfig<R>
+where
+    R: CryptoRng + SeedableRng + Send + Sync + 'static,
+{
+    fn artifact_descriptor(&self) -> BuiltinConfigDescriptorV1 {
+        BuiltinConfigDescriptorV1::Fri(*self.descriptor())
+    }
+    fn field_encoding() -> FieldEncoding<p3_batch_stark::Val<Self>> {
+        FieldEncoding::u32()
+    }
+    fn reconstruct(
+        descriptor: &BuiltinConfigDescriptorV1,
+        limits: &ArtifactLimits,
+    ) -> Result<Self, ArtifactError> {
+        let BuiltinConfigDescriptorV1::Fri(descriptor) = descriptor else {
+            return Err(ArtifactError::NonCanonicalMetadata);
+        };
+        Ok(koala_bear_d8_poseidon2_salted(
+            descriptor,
+            &limits.verifier,
+            R::seed_from_u64(1),
+            R::seed_from_u64(2),
+            R::seed_from_u64(3),
+        )?)
+    }
+    fn write_commitment(
+        writer: &mut Writer,
+        commitment: &p3_batch_stark::Commitment<Self>,
+    ) -> Result<(), ArtifactError> {
+        write_merkle_cap::<KoalaBear, 8>(writer, commitment, Self::field_encoding())
+    }
+    fn read_commitment(
+        reader: &mut Reader<'_>,
+    ) -> Result<p3_batch_stark::Commitment<Self>, ArtifactError> {
+        read_merkle_cap::<KoalaBear, 8>(reader, Self::field_encoding())
+    }
+    fn write_opening_proof(
+        writer: &mut Writer,
+        proof: &p3_batch_stark::PcsProof<Self>,
+    ) -> Result<(), ArtifactError> {
+        let codec = SaltedMerkleMmcsCodec::<KoalaBear, 8, 4>::new(Self::field_encoding());
+        write_hiding_fri_proof::<KoalaBear, BinomialExtensionField<KoalaBear, 8>, _, _, _, _>(
+            writer,
+            proof,
+            Self::field_encoding(),
+            &codec,
+            &codec,
+        )
+    }
+    fn read_opening_proof(
+        reader: &mut Reader<'_>,
+    ) -> Result<p3_batch_stark::PcsProof<Self>, ArtifactError> {
+        let codec = SaltedMerkleMmcsCodec::<KoalaBear, 8, 4>::new(Self::field_encoding());
+        read_hiding_fri_proof::<KoalaBear, BinomialExtensionField<KoalaBear, 8>, _, _, _, _>(
             reader,
             Self::field_encoding(),
             &codec,
@@ -683,6 +756,7 @@ pub(crate) fn decode_portable_verifier(
         SuiteIdV1::GoldilocksD2Poseidon1BinaryFri => decode!(GoldilocksD2Poseidon1BinaryConfig),
         SuiteIdV1::KoalaBearD5Poseidon2BinaryFri => decode!(KoalaBearD5Poseidon2BinaryConfig),
         SuiteIdV1::KoalaBearD5Poseidon1BinaryFri => decode!(KoalaBearD5Poseidon1BinaryConfig),
+        SuiteIdV1::KoalaBearD8Poseidon2BinaryFri => decode!(KoalaBearD8Poseidon2BinaryConfig),
         SuiteIdV1::BabyBearD4Poseidon2QuaternaryFri => decode!(BabyBearD4Poseidon2QuaternaryConfig),
         SuiteIdV1::KoalaBearD4Poseidon2QuaternaryFri => {
             decode!(KoalaBearD4Poseidon2QuaternaryConfig)
@@ -713,6 +787,9 @@ pub(crate) fn decode_portable_verifier(
         }
         SuiteIdV1::KoalaBearD4Poseidon2SaltedFri => {
             decode!(KoalaBearD4Poseidon2SaltedConfig<StdRng>)
+        }
+        SuiteIdV1::KoalaBearD8Poseidon2SaltedFri => {
+            decode!(KoalaBearD8Poseidon2SaltedConfig<StdRng>)
         }
         SuiteIdV1::BabyBearD4Poseidon2Whir => decode!(BabyBearD4Poseidon2WhirConfig),
         SuiteIdV1::KoalaBearD4Poseidon2Whir => decode!(KoalaBearD4Poseidon2WhirConfig),

@@ -197,6 +197,7 @@ impl_statement_preprocessor!(
         KoalaBear => 1,
         BinomialExtensionField<KoalaBear, 4> => 4,
         QuinticTrinomialExtensionField<KoalaBear> => 5,
+        BinomialExtensionField<KoalaBear, 8> => 8,
     ]
 );
 impl_statement_preprocessor!(
