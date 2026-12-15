@@ -116,14 +116,15 @@ pub const fn poseidon_preprocessed_row_width(input_limbs: usize, output_limbs: u
 
 /// `true` when the Poseidon AIR uses the compact D=1 preprocessed layout.
 ///
-/// Compact D=1 layout applies to the width-16 / rate-8 base-field instance.
+/// Compact D=1 layout applies to the base-field instances with rate = capacity: width 16 /
+/// rate 8 and width 24 / rate 12.
 #[inline]
 pub const fn poseidon_uses_compact_d1_preprocessed(
     poseidon_d: usize,
     width_ext: usize,
     rate_ext: usize,
 ) -> bool {
-    poseidon_d == 1 && width_ext == 16 && rate_ext == 8
+    poseidon_d == 1 && ((width_ext == 16 && rate_ext == 8) || (width_ext == 24 && rate_ext == 12))
 }
 
 /// Scalar columns before input indices in the compact D=1 layout: `rate_ext` per-limb `in_ctl`,

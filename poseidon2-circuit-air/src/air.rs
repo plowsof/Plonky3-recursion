@@ -2029,7 +2029,7 @@ mod test {
     use crate::columns::{POSEIDON2_LIMBS, POSEIDON2_PUBLIC_OUTPUT_LIMBS};
     use crate::{
         BabyBearD4Width16, BabyBearD4Width24, BabyBearD4Width32, GoldilocksD2Width16,
-        KoalaBearD1Width16, KoalaBearD1Width32, KoalaBearD4Width16, KoalaBearD4Width24,
+        KoalaBearD1Width16, KoalaBearD1Width24, KoalaBearD1Width32, KoalaBearD4Width16, KoalaBearD4Width24,
         KoalaBearD4Width32, Poseidon2CircuitAirBabyBearD4Width16,
         Poseidon2CircuitAirBabyBearD4Width24, Poseidon2CircuitAirBabyBearD4Width32,
         Poseidon2CircuitAirGoldilocksD2Width8, Poseidon2CircuitAirKoalaBearD1Width32,
@@ -2862,6 +2862,10 @@ mod test {
         let air = KoalaBearD1Width16::default_air();
         let max_degree =
             assert_arity4_constraint_degree::<KoalaBear, KbEF, _>(&air, "KoalaBearD1Width16");
+        assert_eq!(max_degree, p3_test_utils::MAX_TEST_CONSTRAINT_DEGREE);
+        let air = KoalaBearD1Width24::default_air();
+        let max_degree =
+            assert_arity4_constraint_degree::<KoalaBear, KbEF, _>(&air, "KoalaBearD1Width24");
         assert_eq!(max_degree, p3_test_utils::MAX_TEST_CONSTRAINT_DEGREE);
     }
 

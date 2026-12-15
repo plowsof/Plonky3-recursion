@@ -131,6 +131,20 @@ impl Poseidon2Config {
         partial_rounds: 20,
     };
 
+    /// KoalaBear with base-field (`D=1`) challenges, width 24: rate 12, capacity 12, so a
+    /// 2-to-1 compression digest is 12 elements.
+    pub const KOALA_BEAR_D1_W24: Self = Self {
+        field_id: Poseidon2FieldId::KoalaBear,
+        d: 1,
+        width: 24,
+        sbox_degree: 3,
+        sbox_registers: 0,
+        half_full_rounds: 4,
+        challenger: false,
+        shared: false,
+        partial_rounds: 23,
+    };
+
     /// KoalaBear with quartic extension (D=4), width 16.
     pub const KOALA_BEAR_D4_W16: Self = Self {
         field_id: Poseidon2FieldId::KoalaBear,
@@ -577,6 +591,7 @@ impl Poseidon2Config {
             },
             Poseidon2FieldId::KoalaBear => match (self.d, self.width) {
                 (1, 16) => "koala_bear_d1_w16",
+                (1, 24) => "koala_bear_d1_w24",
                 (4, 16) => "koala_bear_d4_w16",
                 (4, 24) => "koala_bear_d4_w24",
                 (1, 32) => "koala_bear_d1_w32",
@@ -599,6 +614,7 @@ impl Poseidon2Config {
             "baby_bear_d4_w24" => Some(Self::BABY_BEAR_D4_W24),
             "baby_bear_d4_w32" => Some(Self::BABY_BEAR_D4_W32),
             "koala_bear_d1_w16" => Some(Self::KOALA_BEAR_D1_W16),
+            "koala_bear_d1_w24" => Some(Self::KOALA_BEAR_D1_W24),
             "koala_bear_d4_w16" => Some(Self::KOALA_BEAR_D4_W16),
             "koala_bear_d4_w24" => Some(Self::KOALA_BEAR_D4_W24),
             "koala_bear_d1_w32" => Some(Self::KOALA_BEAR_D1_W32),
@@ -889,6 +905,7 @@ mod tests {
             Poseidon2Config::BABY_BEAR_D4_W24,
             Poseidon2Config::BABY_BEAR_D4_W32,
             Poseidon2Config::KOALA_BEAR_D1_W16,
+            Poseidon2Config::KOALA_BEAR_D1_W24,
             Poseidon2Config::KOALA_BEAR_D4_W16,
             Poseidon2Config::KOALA_BEAR_D4_W24,
             Poseidon2Config::KOALA_BEAR_D1_W32,

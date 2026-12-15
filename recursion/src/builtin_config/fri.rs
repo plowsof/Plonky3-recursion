@@ -11,7 +11,7 @@ use p3_fri::{FriParameters, HidingFriPcs, TwoAdicFriPcs};
 use p3_goldilocks::{Goldilocks, Poseidon2Goldilocks};
 use p3_koala_bear::{
     KoalaBear, Poseidon1KoalaBear, Poseidon2KoalaBear, default_koalabear_poseidon1_16,
-    default_koalabear_poseidon2_16, default_koalabear_poseidon2_32,
+    default_koalabear_poseidon2_16, default_koalabear_poseidon2_24, default_koalabear_poseidon2_32,
 };
 use p3_merkle_tree::{MerkleTreeHidingMmcs, MerkleTreeMmcs};
 use p3_symmetric::{PaddingFreeSponge, TruncatedPermutation};
@@ -390,6 +390,24 @@ ordinary_factory!(
     default_koalabear_poseidon2_16(),
     default_koalabear_poseidon2_16()
 );
+// Degree 8 with width-24 Poseidon2 everywhere: 12-element digests (372 bits).
+ordinary_factory!(
+    KoalaBearD8Poseidon2W24BinaryConfig,
+    koala_bear_d8_poseidon2_w24_binary,
+    KoalaBear,
+    BinomialExtensionField<KoalaBear, 8>,
+    Poseidon2KoalaBear<24>,
+    Poseidon2KoalaBear<24>,
+    24,
+    12,
+    24,
+    12,
+    12,
+    2,
+    SuiteIdV1::KoalaBearD8Poseidon2W24BinaryFri,
+    default_koalabear_poseidon2_24(),
+    default_koalabear_poseidon2_24()
+);
 ordinary_factory!(
     BabyBearD4Poseidon2QuaternaryConfig, baby_bear_d4_poseidon2_quaternary,
     BabyBear, BinomialExtensionField<BabyBear, 4>, Poseidon2BabyBear<16>, Poseidon2BabyBear<32>,
@@ -611,6 +629,71 @@ where
         codeword_rng,
     );
     let config = StarkConfig::new(pcs, DuplexChallenger::new(default_koalabear_poseidon2_16()));
+    Ok(BuiltinFriConfig::new(
+        config,
+        *descriptor,
+        native,
+        recursive,
+    ))
+}
+
+pub type KoalaBearD8Poseidon2W24SaltedConfig<R> = BuiltinFriConfig<
+    StarkConfig<
+        SaltedPcs<
+            KoalaBear,
+            BinomialExtensionField<KoalaBear, 8>,
+            Poseidon2KoalaBear<24>,
+            R,
+            24,
+            12,
+            12,
+        >,
+        BinomialExtensionField<KoalaBear, 8>,
+        DuplexChallenger<KoalaBear, Poseidon2KoalaBear<24>, 24, 12>,
+    >,
+>;
+
+pub fn koala_bear_d8_poseidon2_w24_salted<R>(
+    descriptor: &FriConfigV1,
+    limits: &VerifierLimits,
+    input_rng: R,
+    commit_rng: R,
+    codeword_rng: R,
+) -> Result<KoalaBearD8Poseidon2W24SaltedConfig<R>, BuiltinConfigError>
+where
+    R: CryptoRng + SeedableRng,
+{
+    validate_factory_descriptor(descriptor, limits, SuiteIdV1::KoalaBearD8Poseidon2W24SaltedFri)?;
+    let input_perm = default_koalabear_poseidon2_24();
+    let input_mmcs: SaltedMmcs<KoalaBear, Poseidon2KoalaBear<24>, R, 24, 12, 12> =
+        MerkleTreeHidingMmcs::new(
+            PaddingFreeSponge::new(input_perm.clone()),
+            TruncatedPermutation::new(input_perm),
+            descriptor.input_cap_height() as usize,
+            input_rng,
+        );
+    let commit_perm = default_koalabear_poseidon2_24();
+    let commit_mmcs: SaltedMmcs<KoalaBear, Poseidon2KoalaBear<24>, R, 24, 12, 12> =
+        MerkleTreeHidingMmcs::new(
+            PaddingFreeSponge::new(commit_perm.clone()),
+            TruncatedPermutation::new(commit_perm),
+            descriptor.commit_cap_height() as usize,
+            commit_rng,
+        );
+    let (fri_params, native, recursive) = checked_parameters(
+        descriptor,
+        limits,
+        SuiteIdV1::KoalaBearD8Poseidon2W24SaltedFri,
+        ExtensionMmcs::new(commit_mmcs),
+    )?;
+    let pcs = HidingFriPcs::new(
+        Radix2DitParallel::default(),
+        input_mmcs,
+        fri_params,
+        descriptor.num_random_codewords() as usize,
+        codeword_rng,
+    );
+    let config = StarkConfig::new(pcs, DuplexChallenger::new(default_koalabear_poseidon2_24()));
     Ok(BuiltinFriConfig::new(
         config,
         *descriptor,

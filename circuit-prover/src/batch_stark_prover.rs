@@ -1153,6 +1153,7 @@ fn supported_poseidon2(config: Poseidon2Config) -> bool {
         Poseidon2Config::BABY_BEAR_D4_W24,
         Poseidon2Config::BABY_BEAR_D4_W32,
         Poseidon2Config::KOALA_BEAR_D1_W16,
+        Poseidon2Config::KOALA_BEAR_D1_W24,
         Poseidon2Config::KOALA_BEAR_D4_W16,
         Poseidon2Config::KOALA_BEAR_D4_W24,
         Poseidon2Config::KOALA_BEAR_D1_W32,

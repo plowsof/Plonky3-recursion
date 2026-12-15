@@ -622,6 +622,34 @@ where
     }
 
     /// Enables the Poseidon2 permutation operation for base field challenges (D=1) on the
+    /// width-24 shape (rate 12, capacity 12).
+    ///
+    /// Same as [`Self::enable_poseidon2_perm_base`] with 24 lanes. Rows are added with
+    /// [`Self::add_poseidon2_perm`] (and [`Self::add_poseidon2_perm_for_challenger_base_wide`]
+    /// for the challenger), which take one input per lane.
+    pub fn enable_poseidon2_perm_base_width_24<Config, P>(
+        &mut self,
+        trace_generator: TraceGeneratorFn<F>,
+        perm: P,
+    ) where
+        Config: Poseidon2Params,
+        F: Field,
+        P: Permutation<[F; 24]> + Clone + Send + Sync + 'static,
+    {
+        assert!(
+            Config::D == 1,
+            "enable_poseidon2_perm_base_width_24 only supports extension degree D=1"
+        );
+        assert!(
+            Config::WIDTH == 24,
+            "enable_poseidon2_perm_base_width_24 requires WIDTH=24"
+        );
+        let exec = base_perm_exec::<F, P, 24>(perm);
+        let plugin = Poseidon2CircuitPlugin::new(Config::CONFIG, exec, trace_generator);
+        self.register_npo(plugin);
+    }
+
+    /// Enables the Poseidon2 permutation operation for base field challenges (D=1) on the
     /// width-32 arity-4 compression shape.
     ///
     /// This mirrors [`Self::enable_poseidon2_perm_base`] but for the W32 leaf-hash and 4-to-1
@@ -2458,6 +2486,43 @@ where
         let output_exprs: [ExprId; 16] =
             core::array::from_fn(|i| outputs[i].expect("output should exist"));
 
+        self.pop_scope();
+        Ok(output_exprs)
+    }
+
+    /// Challenger permutation for a D=1 config of any width (e.g. width 24).
+    ///
+    /// Like [`Self::add_poseidon2_perm_for_challenger_base`], but takes one slot per lane as a
+    /// slice of `config.width()` entries and returns all `config.width()` outputs. Rate outputs
+    /// are CTL-verified; capacity outputs are chained.
+    pub fn add_poseidon2_perm_for_challenger_base_wide(
+        &mut self,
+        config: crate::ops::Poseidon2Config,
+        new_start: bool,
+        inputs: &[Option<ExprId>],
+        absorb_len: usize,
+    ) -> Result<Vec<ExprId>, CircuitBuilderError> {
+        if config.d() != 1 || inputs.len() != config.width() {
+            return Err(CircuitBuilderError::Poseidon2ConfigMismatch {
+                expected: format!("D=1 configuration with {} inputs", config.width()),
+                got: format!("D={} configuration with {} inputs", config.d(), inputs.len()),
+            });
+        }
+        self.push_scope("poseidon2_perm_for_challenger_base");
+        let (_op_id, outputs) = self.add_poseidon2_perm(&Poseidon2PermCall {
+            config,
+            new_start,
+            merkle_path: false,
+            mmcs_bit: None,
+            mmcs_bit2: None,
+            inputs: inputs.to_vec(),
+            out_ctl: vec![true; config.rate_ext()],
+            return_all_outputs: true,
+            absorb_len,
+        })?;
+        let output_exprs: Vec<ExprId> = (0..config.width())
+            .map(|i| outputs[i].ok_or(CircuitBuilderError::MissingOutput))
+            .collect::<Result<Vec<_>, _>>()?;
         self.pop_scope();
         Ok(output_exprs)
     }

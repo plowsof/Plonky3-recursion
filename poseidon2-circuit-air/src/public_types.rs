@@ -10,6 +10,7 @@
 //!     BabyBear    4                  24            21
 //!     KoalaBear   1                  16            20
 //!     KoalaBear   4                  16            20
+//!     KoalaBear   1                  24            23
 //!     KoalaBear   4                  24            23
 //!     KoalaBear   1                  32            31
 //!     KoalaBear   4                  32            31
@@ -255,6 +256,53 @@ impl KoalaBearD1Width16 {
         min_height: usize,
     ) -> Poseidon2CircuitAirKoalaBearD1Width16WitnessBus8 {
         Poseidon2CircuitAirKoalaBearD1Width16WitnessBus8::new_with_preprocessed(
+            Self::round_constants(),
+            preprocessed,
+        )
+        .with_min_height(min_height)
+    }
+}
+
+/// Configuration for KoalaBear with base-field (`D=1`) challenges and a
+/// 24-element Poseidon2 state (rate 12, capacity 12: 12-element digests).
+///
+/// Uses the compact D=1 preprocessed layout, like [`KoalaBearD1Width16`].
+pub struct KoalaBearD1Width24;
+
+impl Poseidon2Params for KoalaBearD1Width24 {
+    type BaseField = KoalaBear;
+    const CONFIG: Poseidon2Config = Poseidon2Config::KOALA_BEAR_D1_W24;
+}
+
+impl KoalaBearD1Width24 {
+    pub const fn round_constants() -> RoundConstants<KoalaBear, 24, 4, 23> {
+        RoundConstants::new(
+            p3_koala_bear::KOALABEAR_POSEIDON2_RC_24_EXTERNAL_INITIAL,
+            p3_koala_bear::KOALABEAR_POSEIDON2_RC_24_INTERNAL,
+            p3_koala_bear::KOALABEAR_POSEIDON2_RC_24_EXTERNAL_FINAL,
+        )
+    }
+
+    pub const fn default_air() -> Poseidon2CircuitAirKoalaBearD1Width24 {
+        Poseidon2CircuitAirKoalaBearD1Width24::new(Self::round_constants())
+    }
+
+    pub fn default_air_with_preprocessed(
+        preprocessed: Vec<KoalaBear>,
+        min_height: usize,
+    ) -> Poseidon2CircuitAirKoalaBearD1Width24 {
+        Poseidon2CircuitAirKoalaBearD1Width24::new_with_preprocessed(
+            Self::round_constants(),
+            preprocessed,
+        )
+        .with_min_height(min_height)
+    }
+
+    pub fn default_air_with_preprocessed_witness_bus8(
+        preprocessed: Vec<KoalaBear>,
+        min_height: usize,
+    ) -> Poseidon2CircuitAirKoalaBearD1Width24WitnessBus8 {
+        Poseidon2CircuitAirKoalaBearD1Width24WitnessBus8::new_with_preprocessed(
             Self::round_constants(),
             preprocessed,
         )
@@ -579,6 +627,38 @@ pub type Poseidon2CircuitAirKoalaBearD1Width16WitnessBus8 = Poseidon2CircuitAir<
     { KoalaBearD1Width16::SBOX_REGISTERS },
     { KoalaBearD1Width16::HALF_FULL_ROUNDS },
     { KoalaBearD1Width16::PARTIAL_ROUNDS },
+    8,
+>;
+
+/// KoalaBear Poseidon2 circuit AIR with `D=1` and 24-element state (base-field CTL slots).
+pub type Poseidon2CircuitAirKoalaBearD1Width24 = Poseidon2CircuitAir<
+    KoalaBear,
+    GenericPoseidon2LinearLayersKoalaBear,
+    { KoalaBearD1Width24::D },
+    { KoalaBearD1Width24::WIDTH },
+    { KoalaBearD1Width24::WIDTH_EXT },
+    { KoalaBearD1Width24::RATE_EXT },
+    { KoalaBearD1Width24::CAPACITY_EXT },
+    { KoalaBearD1Width24::SBOX_DEGREE },
+    { KoalaBearD1Width24::SBOX_REGISTERS },
+    { KoalaBearD1Width24::HALF_FULL_ROUNDS },
+    { KoalaBearD1Width24::PARTIAL_ROUNDS },
+    { KoalaBearD1Width24::D },
+>;
+
+/// [`KoalaBearD1Width24`] with witness-bus keys padded to degree-8 width (for EF8 + base Poseidon).
+pub type Poseidon2CircuitAirKoalaBearD1Width24WitnessBus8 = Poseidon2CircuitAir<
+    KoalaBear,
+    GenericPoseidon2LinearLayersKoalaBear,
+    { KoalaBearD1Width24::D },
+    { KoalaBearD1Width24::WIDTH },
+    { KoalaBearD1Width24::WIDTH_EXT },
+    { KoalaBearD1Width24::RATE_EXT },
+    { KoalaBearD1Width24::CAPACITY_EXT },
+    { KoalaBearD1Width24::SBOX_DEGREE },
+    { KoalaBearD1Width24::SBOX_REGISTERS },
+    { KoalaBearD1Width24::HALF_FULL_ROUNDS },
+    { KoalaBearD1Width24::PARTIAL_ROUNDS },
     8,
 >;
 

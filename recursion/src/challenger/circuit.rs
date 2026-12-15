@@ -227,7 +227,7 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
         self.output_len = RATE;
     }
 
-    /// Duplexing for D=1 (base field): permutation operates directly on 16 elements.
+    /// Duplexing for D=1 (base field): permutation operates directly on WIDTH base elements.
     ///
     /// The first call uses `new_start=true`: rate slots are CTL-verified; capacity slots use
     /// `None` (initial state is zero and the compact D=1 AIR asserts zero capacity on sponge
@@ -253,6 +253,21 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
             (false, inputs)
         };
         self.duplexed_once = true;
+
+        if WIDTH != 16 {
+            // Wider D=1 states (width 24) go through the slice-based builder call.
+            let wide: Vec<Option<Target>> =
+                (0..WIDTH).map(|i| if i < RATE { Some(self.state[i]) } else { None }).collect();
+            self.state = circuit
+                .add_poseidon2_perm_for_challenger_base_wide(
+                    poseidon2_config,
+                    new_start,
+                    &wide,
+                    absorb_len,
+                )
+                .expect("poseidon2 base permutation should succeed");
+            return;
+        }
 
         let outputs = circuit
             .add_poseidon2_perm_for_challenger_base(poseidon2_config, new_start, inputs, absorb_len)
