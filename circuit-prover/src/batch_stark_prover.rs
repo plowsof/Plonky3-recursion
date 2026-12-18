@@ -2043,6 +2043,7 @@ where
         <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::ProverData: Sync,
         <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Commitment: Sync,
     {
+        let _build_traces = tracing::info_span!("circuit tables build traces").entered();
         ensure_safe_hiding_parallelism(self.config.is_zk() != 0)?;
         // Reject a misconfigured packing (e.g. a per-table override below the global
         // min-height floor) before any table height derived from it is used to build or
@@ -2406,6 +2407,7 @@ where
         }
 
         transform(&mut trace_storage);
+        drop(_build_traces);
 
         // Use the pre-computed ProverData when the AIR structure is unchanged (common case).
         // Recompute only when lane reduction altered the lookup layout, since the number of

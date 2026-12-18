@@ -561,3 +561,17 @@ mod verified_statement_target_tests {
         assert_eq!(circuit.aggregation_statement_layout(), Some(&layout));
     }
 }
+
+static SKIP_NATIVE_CHILD_CHECKS: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+/// With `skip` set, a trusted layer does not verify each child proof natively before proving (it did so up
+/// to three times per child, on one core). The layer's circuit verifies the child either way, so a bad child
+/// still yields no valid proof; only the early, readable error is lost.
+pub fn set_skip_native_child_checks(skip: bool) {
+    SKIP_NATIVE_CHILD_CHECKS.store(skip, core::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn native_child_checks() -> bool {
+    !SKIP_NATIVE_CHILD_CHECKS.load(core::sync::atomic::Ordering::Relaxed)
+}

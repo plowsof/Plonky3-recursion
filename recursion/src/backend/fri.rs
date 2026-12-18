@@ -894,9 +894,11 @@ where
             VerifierParams = FriVerifierParams,
         >,
 {
-    verifier
-        .verify(proof, statement)
-        .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+    if crate::prepared::native_child_checks() {
+        verifier
+            .verify(proof, statement)
+            .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+    }
     let config = verifier.config();
     let native = config.native_fri_validation_params().ok_or_else(|| {
         VerificationError::InvalidProofShape(

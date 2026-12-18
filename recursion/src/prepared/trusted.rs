@@ -208,9 +208,11 @@ where
                 preprocessed_commit: preprocessed_commit.clone(),
             }),
             (Self::Batch { verifier }, TrustedPreparedInput::BatchStark { proof, statement }) => {
-                verifier
-                    .verify(proof, statement)
-                    .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+                if crate::prepared::native_child_checks() {
+                    verifier
+                        .verify(proof, statement)
+                        .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+                }
                 let table_public_inputs = verifier
                     .table_public_values(statement)
                     .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
@@ -383,7 +385,10 @@ where
         backend: B,
         params: ProveNextLayerParams,
         output_schema: &StatementSchema,
-        derive: impl FnOnce(&mut CircuitBuilder<InSC::Challenge>, &[crate::Target]) -> alloc::vec::Vec<crate::Target>,
+        derive: impl FnOnce(
+            &mut CircuitBuilder<InSC::Challenge>,
+            &[crate::Target],
+        ) -> alloc::vec::Vec<crate::Target>,
     ) -> Result<Self, VerificationError> {
         match &source {
             TrustedPreparedSource::UniStark {
@@ -516,8 +521,10 @@ where
     where
         p3_batch_stark::BatchProof<OutSC>: ProvingMaybeSend,
     {
-        self.check_input(&input)?;
-        let prev = self.child.recursion_input(&input)?;
+        tracing::info_span!("trusted check inputs").in_scope(|| self.check_input(&input))?;
+        let prev = tracing::info_span!("trusted child inputs")
+            .in_scope(|| self.child.recursion_input(&input))?;
+        let _pack = tracing::info_span!("trusted pack and set child data").entered();
         let public = self.result.pack_public_inputs(&prev)?;
         let mut private = self.result.pack_private_inputs(&prev)?;
         private.extend_from_slice(extra_private);
@@ -551,8 +558,11 @@ where
             )?,
             _ => unreachable!(),
         }
-        let traces = runner.run().map_err(VerificationError::Circuit)?;
-        self.prep.prove(&traces)
+        drop(_pack);
+        let traces = tracing::info_span!("trusted run circuit")
+            .in_scope(|| runner.run())
+            .map_err(VerificationError::Circuit)?;
+        tracing::info_span!("trusted prove circuit").in_scope(|| self.prep.prove(&traces))
     }
 
     pub const fn params(&self) -> &ProveNextLayerParams {
@@ -828,9 +838,16 @@ where
     where
         p3_batch_stark::BatchProof<OutSC>: ProvingMaybeSend,
     {
-        self.check_inputs(&left, &right)?;
-        let left_prev = self.left.recursion_input(&left)?;
-        let right_prev = self.right.recursion_input(&right)?;
+        tracing::info_span!("trusted check inputs")
+            .in_scope(|| self.check_inputs(&left, &right))?;
+        let (left_prev, right_prev) =
+            tracing::info_span!("trusted child inputs").in_scope(|| {
+                Ok::<_, VerificationError>((
+                    self.left.recursion_input(&left)?,
+                    self.right.recursion_input(&right)?,
+                ))
+            })?;
+        let _pack = tracing::info_span!("trusted pack and set child data").entered();
         let mut public = self.left_result.pack_public_inputs(&left_prev)?;
         public.extend(self.right_result.pack_public_inputs(&right_prev)?);
         let mut private = self.left_result.pack_private_inputs(&left_prev)?;
@@ -858,8 +875,11 @@ where
             &self.right_result,
             &mut runner,
         )?;
-        let traces = runner.run().map_err(VerificationError::Circuit)?;
-        self.prep.prove(&traces)
+        drop(_pack);
+        let traces = tracing::info_span!("trusted run circuit")
+            .in_scope(|| runner.run())
+            .map_err(VerificationError::Circuit)?;
+        tracing::info_span!("trusted prove circuit").in_scope(|| self.prep.prove(&traces))
     }
 
     pub const fn params(&self) -> &ProveNextLayerParams {
