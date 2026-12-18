@@ -630,6 +630,7 @@ fn evaluate_polynomial<EF: Field>(
         "we should have at least a constant polynomial"
     );
     if coefficients.len() == 1 {
+        builder.pop_scope();
         return coefficients[0];
     }
 

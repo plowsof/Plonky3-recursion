@@ -358,6 +358,7 @@ where
         backend
             .verified_statement_targets(&result, &statement_layout, &builder)?
             .install::<Val<OutSC>>(&mut builder)?;
+        builder.profile();
         let circuit = builder.build().map_err(VerificationError::CircuitBuilder)?;
         let prep = prepare_prover_with_statement::<OutSC, BatchOnly, B, D>(
             &circuit,
@@ -459,6 +460,7 @@ where
         backend
             .verified_statement_targets(&result, &statement_layout, &builder)?
             .install_derived::<Val<OutSC>>(&mut builder, output_schema, derive)?;
+        builder.profile();
         let circuit = builder.build().map_err(VerificationError::CircuitBuilder)?;
         let prep = prepare_prover_with_statement::<OutSC, BatchOnly, B, D>(
             &circuit,
@@ -779,6 +781,7 @@ where
             .output()
             .clone()
         };
+        builder.profile();
         let circuit = builder.build().map_err(VerificationError::CircuitBuilder)?;
         let prep = prepare_prover_with_statement::<OutSC, BatchOnly, B, D>(
             &circuit,

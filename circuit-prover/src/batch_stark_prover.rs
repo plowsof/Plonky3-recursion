@@ -2393,6 +2393,13 @@ where
                     )));
                 }
             }
+            tracing::info!(
+                target: "table_rows",
+                "const {const_rows}, public {public_rows}, alu ops {}; non-primitive (rows, lanes) {:?}; padded (height x width) {:?}",
+                traces.alu_trace.op_kind.len(),
+                non_primitive_meta.iter().map(|(_, r, l, _)| (*r, *l)).collect::<Vec<_>>(),
+                trace_storage.iter().map(|m| (m.height(), m.width())).collect::<Vec<_>>()
+            );
             let actual_degree_bits: Vec<usize> = trace_storage
                 .iter()
                 .map(|matrix| log2_strict_usize(matrix.height()) + self.config.is_zk())
