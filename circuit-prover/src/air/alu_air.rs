@@ -86,6 +86,7 @@ use p3_field::{BasedVectorSpace, Dup, Field, PrimeCharacteristicRing};
 use p3_lookup::{Count, InteractionBuilder};
 use p3_matrix::Matrix;
 use p3_matrix::dense::RowMajorMatrix;
+use p3_maybe_rayon::prelude::*;
 use tracing::instrument;
 
 use super::alu_columns::{
@@ -588,85 +589,86 @@ impl<F: Field + PrimeCharacteristicRing + Copy, const D: usize> AluAir<F, D> {
         let mut values = F::zero_vec(width * row_count.max(1));
 
         if let Some(ref schedule) = self.schedule {
-            let mut prev_lane0_out = [F::ZERO; D];
-            for (pos, entry) in schedule.iter().enumerate() {
-                let row = pos / lanes;
-                let lane = pos % lanes;
-
-                match entry {
-                    ScheduleEntry::Op(i) => {
-                        let mut cursor = row * width + lane * lane_width;
-                        Self::write_operands(&mut values, &mut cursor, trace, *i);
-                        if lane == 0 {
-                            let out_start = row * width + 3 * D;
-                            prev_lane0_out[..D].copy_from_slice(&values[out_start..out_start + D]);
-                        }
-                    }
-                    ScheduleEntry::PackedHorner(first_idx, actual_k) => {
-                        let k = *actual_k;
-                        let k_max = self.horner_packed_steps;
-                        let base = row * width + lane * lane_width;
-                        let mut cursor = base;
-
-                        for operand in 0..3 {
-                            let coeffs =
-                                trace.values[*first_idx][operand].as_basis_coefficients_slice();
-                            values[cursor..cursor + D].copy_from_slice(coeffs);
-                            cursor += D;
-                        }
-                        let last = first_idx + k - 1;
-                        let out_last = trace.values[last][3].as_basis_coefficients_slice();
-                        values[cursor..cursor + D].copy_from_slice(out_last);
-
-                        if lane == 0 {
-                            let extra = row * width + self.lanes * lane_width;
-                            let num_int = num_horner_intermediates(k_max);
-                            let prev_ext =
-                                ExtF::from_basis_coefficients_slice(&prev_lane0_out[..D]).unwrap();
-                            let b = trace.values[*first_idx][1];
-                            let mut step = 0usize;
-                            let mut acc = prev_ext;
-                            for s in 0..num_int {
-                                let i0 = *first_idx + step;
-                                let i1 = *first_idx + step + 1;
-                                let v0 = &trace.values[i0];
-                                if i1 < *first_idx + k {
-                                    let v1 = &trace.values[i1];
-                                    let o0 = acc * b + v0[2] - v0[0];
-                                    acc = o0 * b + v1[2] - v1[0];
-                                    step += 2;
-                                } else {
-                                    acc = acc * b + v0[2] - v0[0];
-                                    step += 1;
-                                }
-                                let off = extra + s * D;
-                                values[off..off + D]
-                                    .copy_from_slice(acc.as_basis_coefficients_slice());
-                            }
-                            let ac_base = extra + num_int * D;
-                            for t in 1..k {
-                                let op_t = *first_idx + t;
-                                let a_t = trace.values[op_t][0].as_basis_coefficients_slice();
-                                let c_t = trace.values[op_t][2].as_basis_coefficients_slice();
-                                let off = ac_base + 2 * (t - 1) * D;
-                                values[off..off + D].copy_from_slice(a_t);
-                                values[off + D..off + 2 * D].copy_from_slice(c_t);
-                            }
-                            let b_sq_ext = b * b;
-                            let b_sq_base = ac_base + 2 * (k_max - 1) * D;
-                            values[b_sq_base..b_sq_base + D]
-                                .copy_from_slice(b_sq_ext.as_basis_coefficients_slice());
-                            let out_start = row * width + 3 * D;
-                            prev_lane0_out[..D].copy_from_slice(&values[out_start..out_start + D]);
-                        }
-                    }
-                    ScheduleEntry::Separator => {
-                        if lane == 0 {
-                            prev_lane0_out = [F::ZERO; D];
-                        }
+            // A row needs only the output of the lane-0 entry of the row before (zero after a separator), which
+            // the trace holds, so the rows are filled independently.
+            let lane0_out = |row: usize| -> [F; D] {
+                let mut out = [F::ZERO; D];
+                if row > 0 {
+                    let src = match &schedule[(row - 1) * lanes] {
+                        ScheduleEntry::Op(i) => Some(&trace.values[*i][3]),
+                        ScheduleEntry::PackedHorner(first_idx, k) => Some(&trace.values[first_idx + k - 1][3]),
+                        ScheduleEntry::Separator => None,
+                    };
+                    if let Some(v) = src {
+                        out.copy_from_slice(v.as_basis_coefficients_slice());
                     }
                 }
-            }
+                out
+            };
+            let k_max = self.horner_packed_steps;
+            let self_lanes = self.lanes;
+            values.par_chunks_mut(width).take(row_count).enumerate().for_each(|(row, dst)| {
+                let prev_lane0_out = lane0_out(row);
+                for lane in 0..lanes {
+                    let Some(entry) = schedule.get(row * lanes + lane) else { break };
+                    match entry {
+                        ScheduleEntry::Op(i) => {
+                            let mut cursor = lane * lane_width;
+                            Self::write_operands(dst, &mut cursor, trace, *i);
+                        }
+                        ScheduleEntry::PackedHorner(first_idx, actual_k) => {
+                            let k = *actual_k;
+                            let mut cursor = lane * lane_width;
+                            for operand in 0..3 {
+                                let coeffs = trace.values[*first_idx][operand].as_basis_coefficients_slice();
+                                dst[cursor..cursor + D].copy_from_slice(coeffs);
+                                cursor += D;
+                            }
+                            let last = first_idx + k - 1;
+                            let out_last = trace.values[last][3].as_basis_coefficients_slice();
+                            dst[cursor..cursor + D].copy_from_slice(out_last);
+
+                            if lane == 0 {
+                                let extra = self_lanes * lane_width;
+                                let num_int = num_horner_intermediates(k_max);
+                                let prev_ext = ExtF::from_basis_coefficients_slice(&prev_lane0_out[..D]).unwrap();
+                                let b = trace.values[*first_idx][1];
+                                let mut step = 0usize;
+                                let mut acc = prev_ext;
+                                for s in 0..num_int {
+                                    let i0 = *first_idx + step;
+                                    let i1 = *first_idx + step + 1;
+                                    let v0 = &trace.values[i0];
+                                    if i1 < *first_idx + k {
+                                        let v1 = &trace.values[i1];
+                                        let o0 = acc * b + v0[2] - v0[0];
+                                        acc = o0 * b + v1[2] - v1[0];
+                                        step += 2;
+                                    } else {
+                                        acc = acc * b + v0[2] - v0[0];
+                                        step += 1;
+                                    }
+                                    let off = extra + s * D;
+                                    dst[off..off + D].copy_from_slice(acc.as_basis_coefficients_slice());
+                                }
+                                let ac_base = extra + num_int * D;
+                                for t in 1..k {
+                                    let op_t = *first_idx + t;
+                                    let a_t = trace.values[op_t][0].as_basis_coefficients_slice();
+                                    let c_t = trace.values[op_t][2].as_basis_coefficients_slice();
+                                    let off = ac_base + 2 * (t - 1) * D;
+                                    dst[off..off + D].copy_from_slice(a_t);
+                                    dst[off + D..off + 2 * D].copy_from_slice(c_t);
+                                }
+                                let b_sq_ext = b * b;
+                                let b_sq_base = ac_base + 2 * (k_max - 1) * D;
+                                dst[b_sq_base..b_sq_base + D].copy_from_slice(b_sq_ext.as_basis_coefficients_slice());
+                            }
+                        }
+                        ScheduleEntry::Separator => {}
+                    }
+                }
+            });
         } else {
             for op_idx in 0..trace.values.len() {
                 let row = op_idx / lanes;

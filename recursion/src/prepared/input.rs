@@ -511,9 +511,11 @@ where
     p3_air::SymbolicExpressionExt<Val<SC>, SC::Challenge>:
         p3_field::Algebra<p3_air::SymbolicExpression<Val<SC>>> + p3_field::Algebra<SC::Challenge>,
 {
-    verifier
-        .verify(proof, expected_statement)
-        .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+    if crate::prepared::native_child_checks() {
+        verifier
+            .verify(proof, expected_statement)
+            .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+    }
     let table_public_inputs = verifier
         .table_public_values(expected_statement)
         .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;

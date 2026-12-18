@@ -184,9 +184,11 @@ where
     SymbolicExpressionExt<Val<SC>, SC::Challenge>:
         Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
 {
-    verifier
-        .verify(proof, statement)
-        .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+    if crate::prepared::native_child_checks() {
+        verifier
+            .verify(proof, statement)
+            .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+    }
     let ReconstructedBatchTables {
         airs,
         trace_lens: _,
