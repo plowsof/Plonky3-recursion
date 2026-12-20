@@ -61,6 +61,8 @@ unroll.workspace = true
 
 [dev-dependencies]
 clap.workspace = true
+# the native transcript the BLAKE2s circuit transcript must match
+pq-blake2s-hash = { path = "../../monero-pq-regtest/pq-zk/blake2s-hash" }
 libmimalloc-sys.workspace = true
 mimalloc.workspace = true
 p3-air.workspace = true
@@ -130,3 +132,7 @@ path = "tests/whir_quintic.rs"
 
 [lints]
 workspace = true
+
+[[test]]
+name = "blake2s_field_challenger"
+path = "tests/blake2s_field_challenger.rs"
