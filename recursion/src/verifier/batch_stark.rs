@@ -1226,7 +1226,7 @@ where
         challenger.observe_ext(circuit, ext_db_target);
     }
 
-    challenger.observe_slice(
+    challenger.observe_commitment(
         circuit,
         &commitments_targets.trace_targets.to_observation_targets(),
     );
@@ -1234,7 +1234,7 @@ where
         challenger.observe_slice(circuit, pv);
     }
     if let Some(global) = &common.preprocessed {
-        challenger.observe_slice(circuit, &global.commitment.to_observation_targets());
+        challenger.observe_commitment(circuit, &global.commitment.to_observation_targets());
     }
 
     // Validate shape of the lookup commitment.
@@ -1249,7 +1249,7 @@ where
     }
 
     // Fetch lookups and sample their challenges.
-    let challenges_per_instance = get_perm_challenges::<SC, CP, WIDTH, RATE, LG>(
+    let challenges_per_instance = get_perm_challenges::<SC, _, LG>(
         circuit,
         &mut challenger,
         all_lookups,
@@ -1258,7 +1258,7 @@ where
 
     // Then, observe the permutation commitment, if any, and every present lookup terminal.
     if let Some(permutation) = &commitments_targets.permutation_targets {
-        challenger.observe_slice(circuit, &permutation.to_observation_targets());
+        challenger.observe_commitment(circuit, &permutation.to_observation_targets());
     }
     for terminal in lookup_terminals.iter().flatten() {
         challenger.observe_ext(circuit, *terminal);
@@ -1267,14 +1267,14 @@ where
     // Sample alpha challenge (extension field element)
     let alpha = challenger.sample_ext(circuit);
 
-    challenger.observe_slice(
+    challenger.observe_commitment(
         circuit,
         &commitments_targets
             .quotient_chunks_targets
             .to_observation_targets(),
     );
     if let Some(random_commit) = &commitments_targets.random_commit {
-        challenger.observe_slice(circuit, &random_commit.to_observation_targets());
+        challenger.observe_commitment(circuit, &random_commit.to_observation_targets());
     }
     // Sample zeta challenge (extension field element)
     let zeta = challenger.sample_ext(circuit);
@@ -1530,10 +1530,10 @@ where
         let fri_random_rounds = SC::Pcs::get_fri_random_opened_values(&proof_targets.opening_proof);
         let claims = collect_opened_values_circuit::<SC>(instances, fri_random_rounds, &layout);
         let seed = SC::Pcs::claims_transcript_seed(pcs_params, claimed_evaluation_counts(&claims));
-        observe_claims_circuit::<SC, CP, WIDTH, RATE>(circuit, &mut challenger, &seed, &claims);
+        observe_claims_circuit::<SC, _>(circuit, &mut challenger, &seed, &claims);
     }
 
-    let pcs_challenges = SC::Pcs::get_challenges_circuit::<WIDTH, RATE, CP>(
+    let pcs_challenges = SC::Pcs::get_challenges_circuit::<_>(
         circuit,
         &mut challenger,
         &proof_targets.opening_proof,
@@ -1541,7 +1541,7 @@ where
         pcs_params,
     )?;
 
-    let mmcs_op_ids = pcs.verify_circuit::<WIDTH, RATE, CP>(
+    let mmcs_op_ids = pcs.verify_circuit::<_>(
         circuit,
         &pcs_challenges,
         &mut challenger,
@@ -1692,13 +1692,11 @@ where
 
 pub(crate) fn get_perm_challenges<
     SC: StarkGenericConfig,
-    CP: ChallengerPermConfig,
-    const WIDTH: usize,
-    const RATE: usize,
+    Ch: RecursiveChallenger<Val<SC>, SC::Challenge>,
     LG: LookupProtocol,
 >(
     circuit: &mut CircuitBuilder<SC::Challenge>,
-    challenger: &mut CircuitChallenger<WIDTH, RATE, CP>,
+    challenger: &mut Ch,
     all_lookups: &[Vec<Lookup<Val<SC>>>],
     lookup_gadget: &LG,
 ) -> Vec<Vec<Target>>
@@ -1951,18 +1949,14 @@ where
 }
 
 /// Absorb a PCS's claimed evaluations in native order, after its domain-separator `seed`.
-pub(crate) fn observe_claims_circuit<
-    SC,
-    CP: ChallengerPermConfig,
-    const WIDTH: usize,
-    const RATE: usize,
->(
+pub(crate) fn observe_claims_circuit<SC, Ch>(
     circuit: &mut CircuitBuilder<SC::Challenge>,
-    challenger: &mut CircuitChallenger<WIDTH, RATE, CP>,
+    challenger: &mut Ch,
     seed: &[Val<SC>],
     claims: &[Vec<Vec<Vec<Target>>>],
 ) where
     SC: StarkGenericConfig,
+    Ch: RecursiveChallenger<Val<SC>, SC::Challenge>,
     Val<SC>: PrimeField64,
     SC::Challenge: ExtensionField<Val<SC>>,
 {
@@ -2678,7 +2672,7 @@ mod create_alu_air_tests {
         let claims = collect_opened_values_circuit::<Config>(&target_instances, &[], &layout);
         let seed =
             crate::pcs::fri::fri_pcs_transcript_seed::<F, EF>(claimed_evaluation_counts(&claims));
-        observe_claims_circuit::<Config, Poseidon2Config, WIDTH, RATE>(
+        observe_claims_circuit::<Config, _>(
             &mut circuit,
             &mut circuit_challenger,
             &seed,

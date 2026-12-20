@@ -17,15 +17,13 @@ use p3_uni_stark::{StarkGenericConfig, Val};
 use p3_whir::parameters::{ProtocolParameters, WhirConfig};
 
 use crate::Target;
-use crate::challenger::CircuitChallenger;
-use crate::challenger_perm::ChallengerPermConfig;
 use crate::pcs::whir::params::{WhirVerifierParams, WhirVerifierParamsError};
 use crate::pcs::whir::uni::WhirRatePolicy;
 use crate::pcs::whir::uni::circuit::verify_whir_uni_circuit;
 use crate::pcs::whir::uni::pcs::WhirUniPcs;
 use crate::pcs::whir::uni::plan::initial_layout_folding;
 use crate::pcs::whir::uni::targets::WhirUniProofTargets;
-use crate::traits::{ComsWithOpeningsTargets, Recursive, RecursivePcs};
+use crate::traits::{ComsWithOpeningsTargets, Recursive, RecursiveChallenger, RecursivePcs};
 use crate::types::{OpenedValuesTargetsWithLookups, RecursiveLagrangeSelectors};
 use crate::verifier::{ObservableCommitment, VerificationError};
 
@@ -577,28 +575,34 @@ where
     /// is correct precisely because [`Self::PRE_OBSERVES_OPENED_VALUES`] is `false`:
     /// the generic caller has not touched the transcript with opened values before
     /// this is called, so there is nothing to compensate for here.
-    fn get_challenges_circuit<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>(
+    fn get_challenges_circuit<Ch: RecursiveChallenger<Val<SC>, SC::Challenge>>(
         _circuit: &mut CircuitBuilder<SC::Challenge>,
-        _challenger: &mut CircuitChallenger<WIDTH, RATE, C>,
+        _challenger: &mut Ch,
         _proof_targets: &Self::RecursiveProof,
         _opened_values: &OpenedValuesTargetsWithLookups<SC>,
         _params: &Self::VerifierParams,
-    ) -> Result<Vec<Target>, CircuitBuilderError> {
+    ) -> Result<Vec<Target>, CircuitBuilderError>
+    where
+        Val<SC>: PrimeField64,
+    {
         Ok(Vec::new())
     }
 
-    fn verify_circuit<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>(
+    fn verify_circuit<Ch: RecursiveChallenger<Val<SC>, SC::Challenge>>(
         &self,
         circuit: &mut CircuitBuilder<SC::Challenge>,
         _challenges: &[Target],
-        challenger: &mut CircuitChallenger<WIDTH, RATE, C>,
+        challenger: &mut Ch,
         commitments_with_opening_points: &ComsWithOpeningsTargets<
             Comm,
             TwoAdicMultiplicativeCoset<Val<SC>>,
         >,
         opening_proof: &Self::RecursiveProof,
         params: &Self::VerifierParams,
-    ) -> Result<Vec<NonPrimitiveOpId>, VerificationError> {
+    ) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
+    where
+        Val<SC>: PrimeField64,
+    {
         verify_whir_uni_circuit::<Val<SC>, SC::Challenge, _, Comm>(
             circuit,
             challenger,

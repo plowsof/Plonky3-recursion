@@ -346,6 +346,7 @@ where
     match hash {
         ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
         ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
     }
     let public: Vec<_> = fixture
         .cap
@@ -499,6 +500,7 @@ fn native_openings_authenticate_and_fold_through_both_hashes() {
             let fixture = match hash {
                 ByteHash::Keccak256 => fixture!(keccak, 7, n, k, cap),
                 ByteHash::Blake3 => fixture!(blake3, 7, n, k, cap),
+                ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
             };
             let (circuit, public, private) = build(hash, cap, &fixture);
             assert!(runs(&circuit, &public, &private), "{hash:?}, n={n}, k={k}");
@@ -905,6 +907,7 @@ fn narrow_tower_alphabets_and_challenge_widths_match_native() {
                 let fixture = match hash {
                     ByteHash::Blake3 => narrow_fixture!($f, $e, blake3),
                     ByteHash::Keccak256 => narrow_fixture!($f, $e, keccak),
+                    ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
                 };
                 let (circuit, public, private) = build_as::<$f, $e>(hash, 0, &fixture);
                 assert!(
@@ -956,6 +959,7 @@ fn narrow_folded_oracles_hash_eight_byte_challenge_symbols() {
         let fixture = match hash {
             ByteHash::Blake3 => narrow_fixture!(BinaryField8, BinaryField64, blake3, 0, 2),
             ByteHash::Keccak256 => narrow_fixture!(BinaryField8, BinaryField64, keccak, 0, 2),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         };
         assert_eq!(fixture.rounds.len(), 1);
         let (circuit, public, private) = build_as::<BinaryField8, BinaryField64>(hash, 0, &fixture);

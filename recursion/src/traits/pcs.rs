@@ -7,10 +7,10 @@ use p3_field::{ExtensionField, PrimeField64};
 use p3_uni_stark::{StarkGenericConfig, Val};
 
 use super::Recursive;
-use crate::challenger_perm::ChallengerPermConfig;
 use crate::types::{OpenedValuesTargetsWithLookups, RecursiveLagrangeSelectors};
 use crate::verifier::VerificationError;
-use crate::{CircuitChallenger, Target};
+use crate::Target;
+use crate::traits::RecursiveChallenger;
 
 /// Type alias for commitments with their opening points.
 ///
@@ -92,13 +92,15 @@ pub trait RecursivePcs<
     ///
     /// # Returns
     /// Vector of challenge targets (ordering depends on PCS scheme)
-    fn get_challenges_circuit<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>(
+    fn get_challenges_circuit<Ch: RecursiveChallenger<Val<SC>, SC::Challenge>>(
         circuit: &mut CircuitBuilder<SC::Challenge>,
-        challenger: &mut CircuitChallenger<WIDTH, RATE, C>,
+        challenger: &mut Ch,
         proof_targets: &OpeningProof,
         opened_values: &OpenedValuesTargetsWithLookups<SC>,
         params: &Self::VerifierParams,
-    ) -> Result<Vec<Target>, CircuitBuilderError>;
+    ) -> Result<Vec<Target>, CircuitBuilderError>
+    where
+        Val<SC>: PrimeField64;
 
     /// Verify the polynomial commitment opening proof in-circuit.
     ///
@@ -128,15 +130,17 @@ pub trait RecursivePcs<
     /// (e.g., Merkle sibling values for MMCS verification). The caller must set
     /// private data for these operations before running the circuit.
     /// `Err` if there was a structural error in the proof.
-    fn verify_circuit<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>(
+    fn verify_circuit<Ch: RecursiveChallenger<Val<SC>, SC::Challenge>>(
         &self,
         circuit: &mut CircuitBuilder<SC::Challenge>,
         challenges: &[Target],
-        challenger: &mut CircuitChallenger<WIDTH, RATE, C>,
+        challenger: &mut Ch,
         commitments_with_opening_points: &ComsWithOpeningsTargets<Comm, Domain>,
         opening_proof: &OpeningProof,
         params: &Self::VerifierParams,
-    ) -> Result<Vec<NonPrimitiveOpId>, VerificationError>;
+    ) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
+    where
+        Val<SC>: PrimeField64;
 
     /// Compute Lagrange selector values at a point within the circuit.
     ///

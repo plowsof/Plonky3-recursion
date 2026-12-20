@@ -159,6 +159,7 @@ macro_rules! check {
         match $hash {
             ByteHash::Keccak256 => b.enable_keccak_f1600::<BabyBear>(),
             ByteHash::Blake3 => b.enable_blake3_compress::<BabyBear>(),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         }
         let mut exports = Vec::new();
         let public_targets: Vec<_> = airs

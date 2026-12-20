@@ -454,7 +454,7 @@ where
     }
 
     // Verify polynomial openings using PCS
-    let mmcs_op_ids = pcs.verify_circuit::<WIDTH, RATE, CP>(
+    let mmcs_op_ids = pcs.verify_circuit::<_>(
         circuit,
         &challenge_targets[3..], // PCS challenges (after alpha, zeta, zeta_next)
         &mut challenger,
@@ -630,11 +630,11 @@ where
             layout,
         );
         let seed = SC::Pcs::claims_transcript_seed(pcs_params, claimed_evaluation_counts(&claims));
-        observe_claims_circuit::<SC, CP, WIDTH, RATE>(circuit, &mut challenger, &seed, &claims);
+        observe_claims_circuit::<SC, _>(circuit, &mut challenger, &seed, &claims);
     }
 
     // Get PCS-specific challenges (FRI betas, query indices, etc.)
-    let pcs_challenges = SC::Pcs::get_challenges_circuit::<WIDTH, RATE, CP>(
+    let pcs_challenges = SC::Pcs::get_challenges_circuit::<_>(
         circuit,
         &mut challenger,
         &proof_targets.opening_proof,

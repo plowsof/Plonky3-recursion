@@ -28,7 +28,6 @@ use super::context::{
 };
 use super::{FriVerifierParams, NativeFriParams, verify_fri_circuit};
 use crate::Target;
-use crate::challenger::CircuitChallenger;
 use crate::input_contract::FriOpeningLayout;
 use crate::input_contract::fri::{
     FriCommitStepShape, FriInputBatchShape, FriShape, HidingFriShape, HidingOpeningAdviceShape,
@@ -2069,13 +2068,9 @@ where
     >;
 
     /// Observes all opened values and derives PCS-specific challenges.
-    fn get_challenges_circuit<
-        const WIDTH: usize,
-        const RATE: usize,
-        C: crate::ChallengerPermConfig,
-    >(
+    fn get_challenges_circuit<Ch: RecursiveChallenger<Val<SC>, SC::Challenge>>(
         circuit: &mut CircuitBuilder<SC::Challenge>,
-        challenger: &mut CircuitChallenger<WIDTH, RATE, C>,
+        challenger: &mut Ch,
         fri_proof: &RecursiveFriProof<
             SC,
             RecursiveFriMmcs,
@@ -2115,7 +2110,7 @@ where
             .zip(fri_proof.commit_pow_witnesses.iter())
         {
             let commit_targets = commit.to_observation_targets();
-            challenger.observe_slice(circuit, &commit_targets);
+            challenger.observe_commitment(circuit, &commit_targets);
             // Check commit-phase PoW witness.
             challenger.check_pow_witness(circuit, params.commit_pow_bits(), pow.witness)?;
             // Sample beta - extension field
@@ -2141,18 +2136,21 @@ where
         Ok(challenges)
     }
 
-    fn verify_circuit<const WIDTH: usize, const RATE: usize, C: crate::ChallengerPermConfig>(
+    fn verify_circuit<Ch: RecursiveChallenger<Val<SC>, SC::Challenge>>(
         &self,
         circuit: &mut CircuitBuilder<SC::Challenge>,
         challenges: &[Target],
-        challenger: &mut CircuitChallenger<WIDTH, RATE, C>,
+        challenger: &mut Ch,
         commitments_with_opening_points: &ComsWithOpeningsTargets<
             Comm,
             TwoAdicMultiplicativeCoset<Val<SC>>,
         >,
         opening_proof: &Self::RecursiveProof,
         params: &Self::VerifierParams,
-    ) -> Result<Vec<NonPrimitiveOpId>, VerificationError> {
+    ) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
+    where
+        Val<SC>: PrimeField64,
+    {
         let log_blowup = params.log_blowup();
         let log_final_poly_len = params.log_final_poly_len();
         let required_num_queries = params.num_queries();
@@ -2583,13 +2581,9 @@ where
         InputProofTargets<Val<SC>, SC::Challenge, RecursiveInputMmcs>,
     >;
 
-    fn get_challenges_circuit<
-        const WIDTH: usize,
-        const RATE: usize,
-        C: crate::ChallengerPermConfig,
-    >(
+    fn get_challenges_circuit<Ch: RecursiveChallenger<Val<SC>, SC::Challenge>>(
         circuit: &mut CircuitBuilder<SC::Challenge>,
-        challenger: &mut CircuitChallenger<WIDTH, RATE, C>,
+        challenger: &mut Ch,
         proof_targets: &Self::RecursiveProof,
         _opened_values: &OpenedValuesTargetsWithLookups<SC>,
         params: &Self::VerifierParams,
@@ -2617,7 +2611,7 @@ where
             .zip(fri_proof.commit_pow_witnesses.iter())
         {
             let commit_targets = commit.to_observation_targets();
-            challenger.observe_slice(circuit, &commit_targets);
+            challenger.observe_commitment(circuit, &commit_targets);
             challenger.check_pow_witness(circuit, params.commit_pow_bits(), pow.witness)?;
             let beta = challenger.sample_ext(circuit);
             betas.push(beta);
@@ -2637,18 +2631,21 @@ where
         Ok(challenges)
     }
 
-    fn verify_circuit<const WIDTH: usize, const RATE: usize, C: crate::ChallengerPermConfig>(
+    fn verify_circuit<Ch: RecursiveChallenger<Val<SC>, SC::Challenge>>(
         &self,
         circuit: &mut CircuitBuilder<SC::Challenge>,
         challenges: &[Target],
-        challenger: &mut CircuitChallenger<WIDTH, RATE, C>,
+        challenger: &mut Ch,
         commitments_with_opening_points: &ComsWithOpeningsTargets<
             Comm,
             TwoAdicMultiplicativeCoset<Val<SC>>,
         >,
         opening_proof: &Self::RecursiveProof,
         params: &Self::VerifierParams,
-    ) -> Result<Vec<NonPrimitiveOpId>, VerificationError> {
+    ) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
+    where
+        Val<SC>: PrimeField64,
+    {
         let log_blowup = params.log_blowup();
         let log_final_poly_len = params.log_final_poly_len();
         let required_num_queries = params.num_queries();

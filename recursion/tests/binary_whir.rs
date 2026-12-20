@@ -106,6 +106,7 @@ macro_rules! check {
         match $hash {
             ByteHash::Keccak256 => b.enable_keccak_f1600::<BabyBear>(),
             ByteHash::Blake3 => b.enable_blake3_compress::<BabyBear>(),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         }
         let cap = (0..arity.cap_roots($cap_height).unwrap())
             .map(|_| b.alloc_private_input_array::<16>("WHIR cap").to_vec())

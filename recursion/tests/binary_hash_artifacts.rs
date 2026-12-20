@@ -104,6 +104,7 @@ fn roundtrip(hash: ByteHash) {
         let digest: [u8; 32] = match hash {
             ByteHash::Keccak256 => Keccak256Hash.hash_slice(&bytes),
             ByteHash::Blake3 => Blake3.hash_slice(&bytes),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         };
         let public: Vec<_> = digest
             .as_chunks::<2>()
@@ -151,6 +152,7 @@ fn roundtrip(hash: ByteHash) {
     let width = match hash {
         ByteHash::Keccak256 => p3_keccak_air::NUM_KECCAK_COLS,
         ByteHash::Blake3 => p3_circuit_prover::air::blake3_air::BLAKE3_COMPRESS_WIDTH,
+        ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
     };
     let mut tight = limits;
     tight.verifier.max_matrix_width = width - 1;

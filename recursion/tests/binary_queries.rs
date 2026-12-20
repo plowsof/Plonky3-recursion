@@ -290,6 +290,7 @@ fn bounded_queries_resume_at_the_exact_native_completion_digest() {
             match $hash {
                 ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
                 ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+                ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
             }
             let initial = (0..7).map(|_| builder.public_input()).collect::<Vec<_>>();
             let pow = builder.alloc_public_input_array::<8>("query continuation field");

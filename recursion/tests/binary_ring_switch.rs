@@ -166,6 +166,7 @@ fn build<E: RecursiveBinaryChallengeField>(
     match fixture.hash {
         ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
         ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
     }
     let shape = verifier.input_shape();
     let values = private_values(specs, fixture);
@@ -339,6 +340,7 @@ fn eight_byte_challenges_and_dynamic_continuations_match_both_hashes() {
             let fixture = match hash {
                 ByteHash::Keccak256 => native_hash(&specs, vec![high], 7, &Keccak256Hash, hash),
                 ByteHash::Blake3 => native_hash(&specs, vec![high], 7, &Blake3, hash),
+                ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
             };
             let circuit = shared_circuit.get_or_insert_with(|| build(&specs, &fixture).0);
             let values = private_values(&specs, &fixture);
@@ -355,6 +357,7 @@ fn eight_byte_challenges_and_dynamic_continuations_match_both_hashes() {
         let fixture = match hash {
             ByteHash::Keccak256 => native_hash(&specs, high, 7, &Keccak256Hash, hash),
             ByteHash::Blake3 => native_hash(&specs, high, 7, &Blake3, hash),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         };
         let (circuit, values) = build(&specs, &fixture);
         assert!(run(&circuit, &values));

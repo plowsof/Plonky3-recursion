@@ -28,6 +28,7 @@ macro_rules! differential {
         match $hash {
             ByteHash::Keccak256 => b.enable_keccak_f1600::<BabyBear>(),
             ByteHash::Blake3 => b.enable_blake3_compress::<BabyBear>(),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         }
         let initial = (0..3)
             .map(|_| b.define_const(BabyBear::from_u8(7)))

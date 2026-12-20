@@ -136,6 +136,7 @@ macro_rules! fixture {
         let other_hash = match $hash {
             ByteHash::Keccak256 => ByteHash::Blake3,
             ByteHash::Blake3 => ByteHash::Keccak256,
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         };
         let other =
             BinaryBooleanWhirVerifier::new(&config, $specs.to_vec(), other_hash, 0).unwrap();
@@ -154,6 +155,7 @@ macro_rules! fixture {
         match $hash {
             ByteHash::Keccak256 => b.enable_keccak_f1600::<BabyBear>(),
             ByteHash::Blake3 => b.enable_blake3_compress::<BabyBear>(),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         }
         let cap_target = vec![
             b.alloc_private_input_array::<16>("Boolean WHIR cap")

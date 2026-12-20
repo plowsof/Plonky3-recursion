@@ -191,6 +191,7 @@ macro_rules! check {
         match ByteHash::$byte_hash {
             ByteHash::Keccak256 => b.enable_native_keccak_f1600().unwrap(),
             ByteHash::Blake3 => b.enable_native_blake3_compress().unwrap(),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         }
         let cap: Vec<_> = (0..1usize << $cap_height)
             .map(|_| {

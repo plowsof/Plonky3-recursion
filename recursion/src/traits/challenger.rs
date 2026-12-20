@@ -47,6 +47,14 @@ pub trait RecursiveChallenger<BF: PrimeField64, EF: ExtensionField<BF>> {
         }
     }
 
+    /// Observe a commitment's observation targets (see `ObservableCommitment`).
+    ///
+    /// Field-element digests are observed element by element; a transcript over bytes overrides
+    /// this to absorb a byte digest as its bytes, as the native one does.
+    fn observe_commitment(&mut self, circuit: &mut CircuitBuilder<EF>, targets: &[Target]) {
+        self.observe_slice(circuit, targets);
+    }
+
     /// Absorb a native transcript's domain-separator seed as circuit constants.
     ///
     /// `seed` is what [`crate::transcript::domain_separator_seed`] records for the native

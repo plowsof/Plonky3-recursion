@@ -29,6 +29,7 @@ where
     match hash {
         ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
         ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
     }
     let supplied: Vec<_> = initial.iter().map(|_| builder.public_input()).collect();
     let mut circuit = BinaryTower128Challenger::with_initial_bytes::<BabyBear, BabyD4>(
@@ -168,6 +169,7 @@ where
     match hash {
         ByteHash::Keccak256 => builder.enable_keccak_f1600::<BF>(),
         ByteHash::Blake3 => builder.enable_blake3_compress::<BF>(),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
     }
     let initial_targets = builder.alloc_private_input_array::<3>("initial bytes");
     let mut circuit = BinaryTower128Challenger::with_initial_limbs::<BF, EF>(
@@ -293,12 +295,14 @@ fn empty_hash_vectors_pin_byte_order_and_chaining() {
         let actual_digest = match hash {
             ByteHash::Keccak256 => Keccak256Hash.hash_iter([]),
             ByteHash::Blake3 => Blake3.hash_iter([]),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         };
         assert_eq!(actual_digest, expected_digest);
         let mut builder = CircuitBuilder::<BabyBear>::new();
         match hash {
             ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
             ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         }
         let mut challenger = BinaryTower128Challenger::new(hash);
         let first = challenger
@@ -317,6 +321,7 @@ fn empty_hash_vectors_pin_byte_order_and_chaining() {
         let chained_digest = match hash {
             ByteHash::Keccak256 => Keccak256Hash.hash_iter(expected_digest),
             ByteHash::Blake3 => Blake3.hash_iter(expected_digest),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         };
         bind_raw::<BabyBear, BabyBear>(
             &mut builder,
@@ -328,11 +333,13 @@ fn empty_hash_vectors_pin_byte_order_and_chaining() {
         let first_eight = match hash {
             ByteHash::Keccak256 => 0x7bfad8045d85a470u64,
             ByteHash::Blake3 => 0x4c9a93cae41f3262u64,
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         };
         let mut builder = CircuitBuilder::<BabyBear>::new();
         match hash {
             ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
             ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
         }
         let mut challenger = BinaryTower128Challenger::new(hash);
         let width = (usize::BITS as usize - 1).min(63);

@@ -115,6 +115,7 @@ fn prove_relation(hash: ByteHash, recurse: bool) {
     match hash {
         ByteHash::Keccak256 => builder.enable_keccak_f1600::<F>(),
         ByteHash::Blake3 => builder.enable_blake3_compress::<F>(),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
     }
 
     let initial = builder.alloc_private_input_array::<2>("initial transcript limbs");
@@ -184,6 +185,7 @@ fn prove_relation(hash: ByteHash, recurse: bool) {
             air_builders.push(Box::new(Blake3CompressAirBuilder::<1>));
             prover.register_table_prover(Box::new(Blake3CompressProver::<1>));
         }
+        ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
     }
     let prepared = prover
         .prepare_circuit::<F, 1>(
@@ -196,6 +198,7 @@ fn prove_relation(hash: ByteHash, recurse: bool) {
     let (expected, honest_inputs, bad_inputs) = match hash {
         ByteHash::Keccak256 => expected_from_native(Keccak256Hash),
         ByteHash::Blake3 => expected_from_native(Blake3),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
     };
     let mut runner = circuit.runner();
     runner.set_private_inputs(&honest_inputs).unwrap();

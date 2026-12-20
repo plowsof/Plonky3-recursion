@@ -178,6 +178,11 @@ where
         Ok(())
     }
 
+    /// A commitment of a BLAKE2s Merkle tree: its digests' bytes.
+    fn observe_commitment(&mut self, circuit: &mut CircuitBuilder<EF>, targets: &[Target]) {
+        self.bytes.observe_bytes::<BF, EF>(circuit, targets).expect("BLAKE2s transcript commitment");
+    }
+
     fn clear(&mut self, circuit: &mut CircuitBuilder<EF>) {
         *self = Self::new::<BF, EF>(circuit).expect("BLAKE2s transcript");
     }

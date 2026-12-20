@@ -50,6 +50,7 @@ where
     match hash {
         ByteHash::Keccak256 => b.enable_keccak_f1600::<BF>(),
         ByteHash::Blake3 => b.enable_blake3_compress::<BF>(),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is for prime-field transcripts"),
     }
     let initial = initial.map(|byte| b.define_const(EF::from_u8(byte)));
     let mut ch =
