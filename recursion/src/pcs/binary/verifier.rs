@@ -1469,6 +1469,7 @@ mod host_tests {
         match hash {
             ByteHash::Keccak256 => b.enable_native_keccak_f1600().unwrap(),
             ByteHash::Blake3 => b.enable_native_blake3_compress().unwrap(),
+            ByteHash::Blake2s => unreachable!("the binary-field backend refuses BLAKE2s"),
         }
         let mut ch = BinaryTower128Challenger::new(hash);
         native.observe_slice(&seed);

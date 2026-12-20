@@ -20,12 +20,17 @@ fn circuit(hash: ByteHash, message: &[u8]) -> p3_circuit::Circuit<EF> {
     match hash {
         ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
         ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+        ByteHash::Blake2s => builder.enable_blake2s_compress::<BabyBear>(),
     }
     let bytes: Vec<_> = message.iter().map(|_| builder.public_input()).collect();
     let digest = builder.byte_hash_bytes::<BabyBear>(hash, &bytes).unwrap();
     let expected = match hash {
         ByteHash::Keccak256 => Keccak256Hash.hash_iter(message.iter().copied()),
         ByteHash::Blake3 => Blake3.hash_iter(message.iter().copied()),
+        ByteHash::Blake2s => {
+            use blake2::Digest;
+            blake2::Blake2s256::digest(message).into()
+        }
     };
     for (actual, limb) in digest.into_iter().zip(bytes_to_limbs(&expected)) {
         let expected = builder.define_const(EF::from_u16(limb));
@@ -36,7 +41,7 @@ fn circuit(hash: ByteHash, message: &[u8]) -> p3_circuit::Circuit<EF> {
 
 #[test]
 fn byte_inputs_match_native_at_padding_and_tree_boundaries() {
-    for hash in [ByteHash::Keccak256, ByteHash::Blake3] {
+    for hash in [ByteHash::Keccak256, ByteHash::Blake3, ByteHash::Blake2s] {
         for length in [
             0, 1, 2, 3, 31, 32, 63, 64, 65, 135, 136, 137, 271, 272, 273, 1023, 1024, 1025, 2047,
             2048, 2049, 3073,
@@ -55,7 +60,7 @@ fn byte_inputs_match_native_at_padding_and_tree_boundaries() {
 
 #[test]
 fn bytes_are_checked_and_odd_tail_is_bound() {
-    for hash in [ByteHash::Keccak256, ByteHash::Blake3] {
+    for hash in [ByteHash::Keccak256, ByteHash::Blake3, ByteHash::Blake2s] {
         let circuit = circuit(hash, &[5, 7, 251]);
         for changed in [250, 256] {
             let mut runner = circuit.runner();
@@ -108,6 +113,7 @@ fn odd_width_binary_byte_leaves_match_native_mmcs() {
                 match hash {
                     ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
                     ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+                    ByteHash::Blake2s => unreachable!("BLAKE2s is checked over KoalaBear in blake2s_mmcs"),
                 }
                 let mut inputs = |count| (0..count).map(|_| builder.public_input()).collect();
                 let rows = vec![inputs(3), inputs(1)];
@@ -128,6 +134,7 @@ fn odd_width_binary_byte_leaves_match_native_mmcs() {
                 let values = match hash {
                     ByteHash::Keccak256 => opening!(keccak),
                     ByteHash::Blake3 => opening!(blake3),
+                    ByteHash::Blake2s => unreachable!("BLAKE2s is checked over KoalaBear in blake2s_mmcs"),
                 };
                 let mut runner = circuit.runner();
                 runner.set_public_inputs(&values).unwrap();
@@ -188,6 +195,7 @@ fn prime_subtree_binds_every_leaf_its_order_and_the_upper_path() {
         match hash {
             ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
             ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is checked over KoalaBear in blake2s_mmcs"),
         }
         let mut inputs = |count| {
             (0..count)
@@ -212,6 +220,7 @@ fn prime_subtree_binds_every_leaf_its_order_and_the_upper_path() {
         let values = match hash {
             ByteHash::Keccak256 => opening!(keccak),
             ByteHash::Blake3 => opening!(blake3),
+            ByteHash::Blake2s => unreachable!("BLAKE2s is checked over KoalaBear in blake2s_mmcs"),
         };
         let runs = |values: &[EF]| {
             let mut runner = circuit.runner();

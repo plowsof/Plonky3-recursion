@@ -191,6 +191,9 @@ impl<F: BinaryCoordinateField> BinaryCircuitHost<F> for NativeBinaryEncoding {
         <Self as BinaryCircuitEncoding<F>>::check_carrier()?;
         match hash {
             ByteHash::Keccak256 | ByteHash::Blake3 => Ok(()),
+            ByteHash::Blake2s => Err(CircuitBuilderError::CharacteristicTwoUnsupported {
+                operation: "BLAKE2s hashing",
+            }),
         }
     }
 
@@ -203,6 +206,7 @@ impl<F: BinaryCoordinateField> BinaryCircuitHost<F> for NativeBinaryEncoding {
         match hash {
             ByteHash::Keccak256 => builder.native_keccak256_bytes(bytes),
             ByteHash::Blake3 => builder.native_blake3_bytes(bytes),
+            ByteHash::Blake2s => unreachable!("check_hash refuses BLAKE2s"),
         }
     }
 
@@ -215,6 +219,7 @@ impl<F: BinaryCoordinateField> BinaryCircuitHost<F> for NativeBinaryEncoding {
         Ok(match hash {
             ByteHash::Keccak256 => builder.native_keccak256_words(words)?.to_vec(),
             ByteHash::Blake3 => builder.native_blake3_words(words)?.to_vec(),
+            ByteHash::Blake2s => unreachable!("check_hash refuses BLAKE2s"),
         })
     }
 
@@ -236,6 +241,7 @@ impl<F: BinaryCoordinateField> BinaryCircuitHost<F> for NativeBinaryEncoding {
                 let (limbs, swapped) = builder.native_blake3_bytes_with_swapped_digest(bytes)?;
                 Ok(Some(DigestLimbs { limbs, swapped }))
             }
+            ByteHash::Blake2s => unreachable!("check_hash refuses BLAKE2s"),
         }
     }
 
@@ -255,6 +261,7 @@ impl<F: BinaryCoordinateField> BinaryCircuitHost<F> for NativeBinaryEncoding {
                 let (limbs, swapped) = builder.native_blake3_words_with_swapped_digest(words)?;
                 Ok(Some(DigestLimbs { limbs, swapped }))
             }
+            ByteHash::Blake2s => unreachable!("check_hash refuses BLAKE2s"),
         }
     }
 
@@ -265,6 +272,7 @@ impl<F: BinaryCoordinateField> BinaryCircuitHost<F> for NativeBinaryEncoding {
     fn hashes_words_whole(hash: ByteHash) -> bool {
         match hash {
             ByteHash::Keccak256 | ByteHash::Blake3 => true,
+            ByteHash::Blake2s => false,
         }
     }
 

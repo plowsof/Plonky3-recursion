@@ -10,6 +10,7 @@ pub mod binary_native_poly;
 pub mod binary_native_tower;
 pub mod binary_poly;
 pub mod binary_tower;
+pub mod blake2s_compress;
 pub mod blake3_compress;
 pub mod byte_hash;
 pub mod hash;
@@ -31,6 +32,11 @@ pub use binary_poly::{
     BinaryPoly192Target,
 };
 pub use binary_tower::{BINARY_TOWER128_BITS, BINARY_TOWER128_LIMBS, BinaryTower128Target};
+pub use blake2s_compress::{
+    BLAKE2S_BLOCK_BYTES, BLAKE2S_INPUT_LIMBS, BLAKE2S_INPUT_WORDS, BLAKE2S_IV, BLAKE2S_OUTPUT_LIMBS,
+    BLAKE2S_OUTPUT_WORDS, Blake2sCompressCircuitRow, Blake2sCompressTrace, blake2s_compress,
+    generate_blake2s_compress_trace,
+};
 pub use blake3_compress::{
     BLAKE3_BLOCK_BYTES, BLAKE3_CHUNK_BYTES, BLAKE3_INPUT_LIMBS, BLAKE3_INPUT_WORDS, BLAKE3_IV,
     BLAKE3_OUTPUT_LIMBS, BLAKE3_OUTPUT_WORDS, Blake3CompressCircuitRow, Blake3CompressTrace,

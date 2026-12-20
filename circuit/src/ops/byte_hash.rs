@@ -30,6 +30,8 @@ pub enum ByteHash {
     Keccak256,
     /// BLAKE3 (`p3_blake3::Blake3`), over the BLAKE3 compression operation.
     Blake3,
+    /// BLAKE2s-256 (`blake2::Blake2s256`), over the BLAKE2s compression operation.
+    Blake2s,
 }
 
 impl<F> crate::CircuitBuilder<F>
@@ -114,6 +116,7 @@ where
         match hash {
             ByteHash::Keccak256 => self.keccak256_limbs::<BF>(message),
             ByteHash::Blake3 => self.blake3_limbs::<BF>(message),
+            ByteHash::Blake2s => self.blake2s_limbs::<BF>(message),
         }
     }
 
@@ -148,6 +151,7 @@ where
         match hash {
             ByteHash::Keccak256 => self.keccak256_packed_bytes::<BF>(&limbs, message.len()),
             ByteHash::Blake3 => self.blake3_packed_bytes(&limbs, message.len()),
+            ByteHash::Blake2s => self.blake2s_packed_bytes(&limbs, message.len()),
         }
     }
 
@@ -189,6 +193,7 @@ where
         match hash {
             ByteHash::Keccak256 => self.keccak256_compress(left, right),
             ByteHash::Blake3 => self.blake3_compress_digests::<BF>(left, right),
+            ByteHash::Blake2s => self.blake2s_compress_digests::<BF>(left, right),
         }
     }
 
@@ -818,6 +823,25 @@ where
         F: ExtensionField<BF>,
     {
         self.verify_byte_hash_merkle_path::<BF>(ByteHash::Blake3, leaf, index_bits, siblings, root)
+    }
+
+    /// [`Self::verify_byte_hash_merkle_path`] under BLAKE2s.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::verify_byte_hash_merkle_path`].
+    pub fn verify_blake2s_merkle_path<BF>(
+        &mut self,
+        leaf: &[ExprId],
+        index_bits: &[ExprId],
+        siblings: &[Vec<ExprId>],
+        root: &[ExprId],
+    ) -> Result<(), CircuitBuilderError>
+    where
+        BF: PrimeField64,
+        F: ExtensionField<BF>,
+    {
+        self.verify_byte_hash_merkle_path::<BF>(ByteHash::Blake2s, leaf, index_bits, siblings, root)
     }
 }
 

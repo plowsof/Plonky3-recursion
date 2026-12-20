@@ -1,5 +1,6 @@
 pub mod alu_air;
 mod alu_columns;
+pub mod blake2s_air;
 pub mod blake3_air;
 mod column_layout;
 pub mod const_air;
@@ -15,6 +16,7 @@ mod shape_golden;
 pub mod test_utils;
 
 pub use alu_air::{AluAir, AluExtMulKind};
+pub use blake2s_air::Blake2sCompressAir;
 pub use blake3_air::Blake3CompressAir;
 pub use const_air::ConstAir;
 pub use keccak_air::KeccakF1600Air;

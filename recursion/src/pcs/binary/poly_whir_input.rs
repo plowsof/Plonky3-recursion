@@ -105,6 +105,7 @@ impl BinaryPolyWhirInputShape {
         w.write_u8(match self.hash {
             ByteHash::Keccak256 => 0,
             ByteHash::Blake3 => 1,
+            ByteHash::Blake2s => 2,
         })?;
         w.write_count("binary WHIR cap height", self.cap_height)?;
         let shapes = self.protocol.table_shapes();

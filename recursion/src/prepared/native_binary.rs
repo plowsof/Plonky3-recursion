@@ -524,6 +524,9 @@ pub(super) fn enable_native_hash<CF: BinaryCoordinateField>(
     match hash {
         ByteHash::Keccak256 => builder.enable_native_keccak_f1600(),
         ByteHash::Blake3 => builder.enable_native_blake3_compress(),
+        ByteHash::Blake2s => Err(CircuitBuilderError::CharacteristicTwoUnsupported {
+            operation: "BLAKE2s hashing",
+        }),
     }
 }
 

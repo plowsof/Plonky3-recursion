@@ -791,6 +791,7 @@ where
     match hash {
         ByteHash::Keccak256 => b.enable_native_keccak_f1600().unwrap(),
         ByteHash::Blake3 => b.enable_native_blake3_compress().unwrap(),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is checked over KoalaBear in blake2s_mmcs"),
     }
     let row = vec![b.public_input()];
     let bits = [b.public_input(), b.public_input()];

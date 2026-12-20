@@ -183,6 +183,7 @@ fn check_subtree<F, Hs>(
     match hash {
         ByteHash::Keccak256 => b.enable_native_keccak_f1600(),
         ByteHash::Blake3 => b.enable_native_blake3_compress(),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is checked over KoalaBear in blake2s_mmcs"),
     }
     .unwrap();
     let mut inputs = |count| (0..count).map(|_| b.public_input()).collect::<Vec<_>>();

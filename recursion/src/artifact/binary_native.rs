@@ -291,6 +291,7 @@ fn write_hash(w: &mut Writer, hash: ByteHash) -> Result<(), ArtifactError> {
     w.write_u8(match hash {
         ByteHash::Keccak256 => 1,
         ByteHash::Blake3 => 2,
+        ByteHash::Blake2s => 3,
     })
 }
 fn write_arity(w: &mut Writer, arity: MerkleArity) -> Result<(), ArtifactError> {

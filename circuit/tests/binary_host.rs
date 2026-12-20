@@ -20,6 +20,7 @@ fn digest_of(hash: ByteHash, bytes: impl IntoIterator<Item = u8>) -> [u8; 32] {
     match hash {
         ByteHash::Keccak256 => Keccak256Hash.hash_iter(bytes),
         ByteHash::Blake3 => Blake3.hash_iter(bytes),
+        ByteHash::Blake2s => unreachable!("BLAKE2s is checked over KoalaBear in blake2s_mmcs"),
     }
 }
 

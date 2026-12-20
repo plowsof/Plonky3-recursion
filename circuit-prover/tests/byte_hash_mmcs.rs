@@ -80,6 +80,7 @@ fn opening(hash: ByteHash, shape: Shape, cap_height: usize, index: usize) -> Nat
     match hash {
         ByteHash::Keccak256 => native_opening!(keccak, shape, cap_height, index),
         ByteHash::Blake3 => native_opening!(blake3, shape, cap_height, index),
+        ByteHash::Blake2s => unreachable!("covered by the KoalaBear BLAKE2s tests"),
     }
 }
 
@@ -89,6 +90,7 @@ fn circuit(hash: ByteHash, shape: Shape, cap_height: usize) -> Circuit<EF> {
     match hash {
         ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
         ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+        ByteHash::Blake2s => unreachable!("covered by the KoalaBear BLAKE2s tests"),
     }
     let mut inputs = |n: usize| -> Vec<ExprId> { (0..n).map(|_| builder.public_input()).collect() };
     let rows: Vec<Vec<ExprId>> = shape.iter().map(|&(_, width)| inputs(width)).collect();
@@ -215,11 +217,13 @@ fn prove_opening(hash: ByteHash, circuit: &Circuit<EF>, values: &[EF]) {
             preprocessors.push(Box::new(Blake3CompressPreprocessor));
             air_builders.push(Box::new(Blake3CompressAirBuilder::<D>));
         }
+        ByteHash::Blake2s => unreachable!("covered by the KoalaBear BLAKE2s tests"),
     }
     let mut prover = BatchStarkProver::new(config::baby_bear());
     match hash {
         ByteHash::Keccak256 => prover.register_table_prover(Box::new(KeccakF1600Prover::<D>)),
         ByteHash::Blake3 => prover.register_table_prover(Box::new(Blake3CompressProver::<D>)),
+        ByteHash::Blake2s => unreachable!("covered by the KoalaBear BLAKE2s tests"),
     }
     let prepared = prover
         .prepare_circuit::<EF, D>(
@@ -297,6 +301,7 @@ fn binary_opening_values(hash: ByteHash, shape: Shape, cap_height: usize, index:
     match hash {
         ByteHash::Keccak256 => open!(keccak),
         ByteHash::Blake3 => open!(blake3),
+        ByteHash::Blake2s => unreachable!("covered by the KoalaBear BLAKE2s tests"),
     }
 }
 
@@ -314,6 +319,7 @@ fn binary_circuit_repeated(
     match hash {
         ByteHash::Keccak256 => builder.enable_keccak_f1600::<BabyBear>(),
         ByteHash::Blake3 => builder.enable_blake3_compress::<BabyBear>(),
+        ByteHash::Blake2s => unreachable!("covered by the KoalaBear BLAKE2s tests"),
     }
     let mut inputs = |n: usize| -> Vec<ExprId> { (0..n).map(|_| builder.public_input()).collect() };
     let rows: Vec<_> = shape.iter().map(|&(_, width)| inputs(8 * width)).collect();

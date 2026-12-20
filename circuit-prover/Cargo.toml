@@ -18,6 +18,7 @@ hashbrown.workspace = true
 p3-air.workspace = true
 p3-baby-bear.workspace = true
 p3-batch-stark.workspace = true
+p3-blake2s-circuit-air.workspace = true
 p3-blake3-air.workspace = true
 p3-bus.workspace = true
 p3-challenger.workspace = true
@@ -55,6 +56,7 @@ tracing.workspace = true
 unroll.workspace = true
 
 [dev-dependencies]
+blake2 = "0.10.6"
 criterion = { version = "0.8", features = ["html_reports"] }
 p3-batch-stark.workspace = true
 p3-blake3.workspace = true

@@ -64,6 +64,7 @@ impl CryptographicHasher<u8, [u8; 32]> for BinaryNativeHash {
         match self.0 {
             ByteHash::Keccak256 => p3_keccak::Keccak256Hash.hash_iter(input),
             ByteHash::Blake3 => p3_blake3::Blake3.hash_iter(input),
+            ByteHash::Blake2s => unreachable!("the binary-field backend refuses BLAKE2s"),
         }
     }
 
@@ -74,6 +75,7 @@ impl CryptographicHasher<u8, [u8; 32]> for BinaryNativeHash {
         match self.0 {
             ByteHash::Keccak256 => p3_keccak::Keccak256Hash.hash_iter_slices(input),
             ByteHash::Blake3 => p3_blake3::Blake3.hash_iter_slices(input),
+            ByteHash::Blake2s => unreachable!("the binary-field backend refuses BLAKE2s"),
         }
     }
 
@@ -81,6 +83,7 @@ impl CryptographicHasher<u8, [u8; 32]> for BinaryNativeHash {
         match self.0 {
             ByteHash::Keccak256 => p3_keccak::Keccak256Hash.hash_many(input, out),
             ByteHash::Blake3 => p3_blake3::Blake3.hash_many(input, out),
+            ByteHash::Blake2s => unreachable!("the binary-field backend refuses BLAKE2s"),
         }
     }
 }

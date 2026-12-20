@@ -196,6 +196,7 @@ impl Prefix {
                 },
                 Self::Blake3Midstate,
             ),
+            ByteHash::Blake2s => unreachable!("the binary-field backend refuses BLAKE2s"),
         }
     }
 
