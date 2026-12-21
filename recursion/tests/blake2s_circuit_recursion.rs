@@ -8,7 +8,7 @@ use p3_circuit::ops::NpoTypeId;
 use p3_circuit::ops::{ByteHash, DIGEST_LIMBS, bytes_to_limbs, generate_recompose_trace};
 use p3_circuit::{CircuitBuilder, ExprId, StatementExport};
 use p3_circuit_prover::batch_stark_prover::{
-    BatchStarkProver, Blake2sCompressAirBuilder, Blake2sCompressPreprocessor,
+    BatchStarkProver, Blake2sCompressAirBuilder, Blake2sCompressPreprocessor, CircuitVerifier,
     Blake2sCompressProver, recompose_air_builders,
 };
 use p3_circuit_prover::common::{NpoAirBuilder, NpoPreprocessor};
@@ -140,6 +140,15 @@ fn a_blake2s_circuit_proof_verifies_in_a_blake2s_circuit() {
     let proof = prepared.prove(&runner.run().unwrap()).unwrap();
     let verifier = prepared.verifier();
     verifier.verify(&proof, &statement).unwrap();
+
+    // The verifier saved as a pin and rebuilt from it, without the circuit, checks the same proof.
+    let pin = postcard::to_allocvec(&verifier.pin().unwrap()).unwrap();
+    let rebuilt =
+        CircuitVerifier::<Config>::from_pin(config(), postcard::from_bytes(&pin).unwrap()).unwrap();
+    rebuilt.verify(&proof, &statement).unwrap();
+    let mut wrong = statement.clone();
+    wrong[0] += F::ONE;
+    assert!(rebuilt.verify(&proof, &wrong).is_err(), "the rebuilt verifier took a changed statement");
 
     // The second layer: the first's proof checked in a circuit.
     let fri = fri_params();

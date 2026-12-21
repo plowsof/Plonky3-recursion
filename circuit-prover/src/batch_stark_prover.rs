@@ -66,6 +66,7 @@ mod blake3;
 mod dynamic_air;
 mod keccak;
 mod packing;
+mod pin;
 mod poseidon1;
 mod poseidon2;
 mod recompose;
@@ -78,6 +79,7 @@ pub use dynamic_air::{
 };
 pub use keccak::{KeccakF1600AirBuilder, KeccakF1600Preprocessor, KeccakF1600Prover};
 pub use packing::TablePacking;
+pub use pin::VerifierPin;
 pub use poseidon1::{
     Poseidon1AirBuilder, Poseidon1AirBuilderForConfig, Poseidon1AirWrapperInner,
     Poseidon1Preprocessor, Poseidon1Prover, Poseidon1ProverD2, poseidon1_preprocessor,
@@ -1021,6 +1023,7 @@ fn builtin_artifact_op_type(air: BuiltinArtifactAir) -> Result<NpoTypeId, BatchS
         }
         BuiltinArtifactAir::KeccakF1600 => Ok(NpoTypeId::keccak_f1600()),
         BuiltinArtifactAir::Blake3Compress => Ok(NpoTypeId::blake3_compress()),
+        BuiltinArtifactAir::Blake2sCompress => Ok(NpoTypeId::blake2s_compress()),
         BuiltinArtifactAir::Poseidon1(config) if supported_poseidon1(config) => {
             Ok(NpoTypeId::poseidon1_perm(config))
         }
@@ -1067,6 +1070,19 @@ where
                     Vec::new(), min_height
                 ))),
             })
+        }
+        BuiltinArtifactAir::Blake2sCompress => {
+            if lanes != 1 {
+                return Err(BatchStarkProverError::RelationMismatch(
+                    "byte-hash artifact AIR must use one lane".into(),
+                ));
+            }
+            Ok(DynamicAirEntry::new(Box::new(
+                crate::air::blake2s_air::Blake2sCompressAir::<Val<SC>, D>::new_with_preprocessed(
+                    Vec::new(),
+                    min_height,
+                ),
+            )))
         }
         BuiltinArtifactAir::Recompose | BuiltinArtifactAir::RecomposeWithCoefficientLookups => Ok(
             DynamicAirEntry::new(Box::new(RecomposeAir::<Val<SC>, D>::new_with_preprocessed(

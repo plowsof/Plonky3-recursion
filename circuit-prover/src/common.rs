@@ -276,6 +276,7 @@ pub enum BuiltinArtifactAir {
     RecomposeWithCoefficientLookups,
     KeccakF1600,
     Blake3Compress,
+    Blake2sCompress,
     Poseidon1(p3_circuit::ops::Poseidon1Config),
     Poseidon2(p3_circuit::ops::Poseidon2Config),
 }
