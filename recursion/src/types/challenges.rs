@@ -97,13 +97,13 @@ impl StarkChallenges {
         challenger.observe_seed(circuit, &params.transcript_seed);
 
         // 4. Observe trace commitment (base field elements)
-        challenger.observe_slice(circuit, &trace_comm_targets);
+        challenger.observe_commitment(circuit, &trace_comm_targets);
 
         // 5. If preprocessed_width > 0: observe preprocessed commitment
         if params.preprocessed_width > 0
             && let Some(prep_comm) = &preprocessed_comm_targets
         {
-            challenger.observe_slice(circuit, prep_comm);
+            challenger.observe_commitment(circuit, prep_comm);
         }
 
         // 6. Observe public values (base field elements)
@@ -113,11 +113,11 @@ impl StarkChallenges {
         let alpha = challenger.sample_ext(circuit);
 
         // 8. Observe quotient chunks commitment (base field elements)
-        challenger.observe_slice(circuit, &quotient_comm_targets);
+        challenger.observe_commitment(circuit, &quotient_comm_targets);
 
         // 9. Observe random commitment if in ZK mode
         if let Some(random_comm) = random_comm_targets {
-            challenger.observe_slice(circuit, &random_comm);
+            challenger.observe_commitment(circuit, &random_comm);
         }
 
         // 10. Sample zeta (extension field element). The out-of-domain phase grinds nothing:
