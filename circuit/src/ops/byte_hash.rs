@@ -5,6 +5,7 @@
 //! [`DIGEST_LIMBS`] limbs.
 
 use alloc::format;
+use alloc::vec;
 use alloc::vec::Vec;
 
 use p3_field::{ExtensionField, Field, PrimeField64};
@@ -94,6 +95,77 @@ where
                 }
                 limbs.push(limb);
             }
+        }
+        Ok(limbs)
+    }
+
+    /// As [`Self::serialize_field_elements_to_limbs`], but each limb is a hinted value tied to the
+    /// element by one constraint, `u(1)·x = lo + 2^16·hi`, with no bit decomposition.
+    ///
+    /// Sound only when every returned limb goes into a table that constrains it to 16 bits, as
+    /// the BLAKE2s compression table does with each input limb. Then the limbs are an integer
+    /// below `2^32`, and so up to three encodings (`y`, `y + p`, `y + 2p`) of one element pass,
+    /// not only the canonical one. That is harmless for a Merkle leaf: the digest fixes the
+    /// bytes, and the bytes fix the element, so an opening still names one element at each
+    /// position. Never use it for a transcript, where the choice of encoding would change the
+    /// challenges.
+    ///
+    /// # Errors
+    ///
+    /// [`CircuitBuilderError::NonPrimitiveOpArity`] unless `BF` serializes to two limbs.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::serialize_field_elements_to_limbs`].
+    pub fn serialize_field_elements_to_range_checked_limbs<BF>(
+        &mut self,
+        elements: &[ExprId],
+    ) -> Result<Vec<ExprId>, CircuitBuilderError>
+    where
+        BF: PrimeField64,
+        F: ExtensionField<BF>,
+    {
+        if BF::NUM_BYTES != 4 {
+            return Err(CircuitBuilderError::NonPrimitiveOpArity {
+                op: "serialize_field_elements_to_range_checked_limbs",
+                expected: "a 4-byte field".into(),
+                got: BF::NUM_BYTES,
+            });
+        }
+        let serialized = |x: BF| -> u64 {
+            BF::into_byte_stream([x])
+                .into_iter()
+                .enumerate()
+                .fold(0, |acc, (i, byte)| acc | (u64::from(byte) << (8 * i)))
+        };
+        let scale = BF::from_u64(serialized(BF::ONE));
+        assert_eq!(
+            serialized(BF::GENERATOR),
+            (BF::GENERATOR * scale).as_canonical_u64(),
+            "field serialization must be x -> x * u(1)"
+        );
+        let scale = self.define_const(F::from(scale));
+        let shift = self.define_const(F::from_u32(1 << LIMB_BITS));
+
+        let mut limbs = Vec::with_capacity(elements.len() * 2);
+        for &element in elements {
+            let serialized_value = self.mul(element, scale);
+            let split = self
+                .push_unconstrained_op(
+                    vec![vec![serialized_value]],
+                    2,
+                    LimbSplitHint::<BF>::new(),
+                    "range_checked_limbs",
+                )
+                .2;
+            let (lo, hi) = match split.as_slice() {
+                [Some(lo), Some(hi)] => (*lo, *hi),
+                _ => return Err(CircuitBuilderError::MissingOutput),
+            };
+            let joined = self.mul_add(hi, shift, lo);
+            self.connect(serialized_value, joined);
+            limbs.push(lo);
+            limbs.push(hi);
         }
         Ok(limbs)
     }
@@ -244,7 +316,15 @@ where
             index_bits,
             siblings,
             cap,
-            |builder, row| builder.byte_hash_field_elements::<BF>(hash, row),
+            |builder, row| match hash {
+                // The BLAKE2s table constrains every input limb to 16 bits.
+                ByteHash::Blake2s => {
+                    let limbs =
+                        builder.serialize_field_elements_to_range_checked_limbs::<BF>(row)?;
+                    builder.blake2s_limbs::<BF>(&limbs)
+                }
+                _ => builder.byte_hash_field_elements::<BF>(hash, row),
+            },
             |builder, left, right| builder.byte_hash_compress::<BF>(hash, left, right),
         )
     }
@@ -977,5 +1057,69 @@ mod tests {
                 assert_eq!(runs, index <= bound, "index {index}, bound {bound}");
             }
         }
+    }
+}
+
+/// Splits a base-field element (the first coefficient of its witness) into its canonical
+/// little-endian 16-bit limbs. Unconstrained: the caller ties the limbs to the element.
+#[derive(Debug, Clone)]
+struct LimbSplitHint<BF> {
+    _phantom: core::marker::PhantomData<BF>,
+}
+
+impl<BF> LimbSplitHint<BF> {
+    const fn new() -> Self {
+        Self {
+            _phantom: core::marker::PhantomData,
+        }
+    }
+}
+
+impl<BF, EF> crate::ops::executor::HintExecutor<EF> for LimbSplitHint<BF>
+where
+    BF: PrimeField64,
+    EF: ExtensionField<BF>,
+{
+    fn execute(
+        &self,
+        inputs: &[crate::WitnessId],
+        outputs: &[crate::WitnessId],
+        witness: &mut [Option<EF>],
+    ) -> Result<(), crate::CircuitError> {
+        let [input] = inputs else {
+            return Err(crate::CircuitError::UnconstrainedOpInputLengthMismatch {
+                op: "LimbSplitHint".into(),
+                expected: 1,
+                got: inputs.len(),
+            });
+        };
+        let value = witness
+            .get(input.0 as usize)
+            .and_then(Option::as_ref)
+            .ok_or(crate::CircuitError::WitnessNotSet { witness_id: *input })?
+            .as_basis_coefficients_slice()[0]
+            .as_canonical_u64();
+        for (i, out) in outputs.iter().enumerate() {
+            let limb = EF::from_u64(value >> (LIMB_BITS * i) & 0xffff);
+            let slot = witness
+                .get_mut(out.0 as usize)
+                .ok_or(crate::CircuitError::WitnessIdOutOfBounds { witness_id: *out })?;
+            match slot {
+                Some(existing) if *existing != limb => {
+                    return Err(crate::CircuitError::WitnessConflict {
+                        witness_id: *out,
+                        existing: format!("{existing:?}"),
+                        new: format!("{limb:?}"),
+                        expr_ids: Vec::new(),
+                    });
+                }
+                _ => *slot = Some(limb),
+            }
+        }
+        Ok(())
+    }
+
+    fn boxed(&self) -> alloc::boxed::Box<dyn crate::ops::executor::HintExecutor<EF>> {
+        alloc::boxed::Box::new(self.clone())
     }
 }
