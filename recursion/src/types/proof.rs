@@ -155,6 +155,14 @@ pub struct CommonDataTargets<SC: StarkGenericConfig, Comm> {
     pub lookups: Vec<Vec<Lookup<Val<SC>>>>,
 }
 
+impl<SC: StarkGenericConfig, Comm> CommonDataTargets<SC, Comm> {
+    /// The preprocessed commitment's targets, if the batch has preprocessed columns: a layer that
+    /// exports them binds the relation its inner proofs were made in.
+    pub fn preprocessed_commitment(&self) -> Option<&Comm> {
+        self.preprocessed.as_ref().map(|p| &p.commitment)
+    }
+}
+
 impl<SC: StarkGenericConfig, Comm> Recursive<SC::Challenge> for CommonDataTargets<SC, Comm>
 where
     Comm: Recursive<
