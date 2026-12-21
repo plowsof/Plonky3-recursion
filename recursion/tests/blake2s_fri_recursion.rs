@@ -7,6 +7,12 @@ use p3_air::{Air, AirBuilder, BaseAir, WindowAccess};
 use p3_batch_stark::{ProverData, StarkInstance, prove_batch, verify_batch};
 use p3_circuit::CircuitBuilder;
 use p3_circuit::ops::{DIGEST_LIMBS, bytes_to_limbs, generate_recompose_trace};
+use p3_circuit_prover::batch_stark_prover::{
+    BatchStarkProver, Blake2sCompressAirBuilder, Blake2sCompressPreprocessor, Blake2sCompressProver,
+    recompose_air_builders,
+};
+use p3_circuit_prover::common::{NpoAirBuilder, NpoPreprocessor};
+use p3_circuit_prover::{ConstraintProfile, RecomposePreprocessor, config};
 use p3_commit::ExtensionMmcs;
 use p3_dft::Radix2DitParallel;
 use p3_field::extension::BinomialExtensionField;
@@ -200,6 +206,32 @@ fn blake2s_hiding_fri_proof_verifies_in_circuit() {
         runner.run().map(|_| ()).map_err(|e| format!("{e:?}"))
     };
     run(&private_inputs).expect("the honest proof verifies");
+
+    // Prove the verification circuit's run with the BLAKE2s compression table, then verify.
+    let mut runner = circuit.runner();
+    runner.set_public_inputs(&public_inputs).unwrap();
+    runner.set_private_inputs(&private_inputs).unwrap();
+    let traces = runner.run().unwrap();
+    let compressions = traces
+        .non_primitive_traces
+        .get(&p3_circuit::ops::NpoTypeId::blake2s_compress())
+        .map_or(0, |t| t.rows());
+    let preprocessors: Vec<Box<dyn NpoPreprocessor<F>>> =
+        vec![Box::new(Blake2sCompressPreprocessor), Box::new(RecomposePreprocessor::new(true))];
+    let mut air_builders: Vec<Box<dyn NpoAirBuilder<config::KoalaBearConfig, 8>>> =
+        vec![Box::new(Blake2sCompressAirBuilder::<8>)];
+    air_builders.extend(recompose_air_builders(1, true));
+    let mut prover = BatchStarkProver::new(config::koala_bear());
+    prover.register_table_prover(Box::new(Blake2sCompressProver::<8>));
+    prover.register_recompose_table::<8>(true);
+    let prepared = prover
+        .prepare_circuit::<EF, 8>(&circuit, &preprocessors, &air_builders, ConstraintProfile::Standard)
+        .unwrap();
+    let start = std::time::Instant::now();
+    let outer = prepared.prove(&traces).unwrap();
+    let prove_time = start.elapsed();
+    prepared.verifier().verify(&outer, &[]).unwrap();
+    println!("BLAKE2s compressions: {compressions}, outer proof in {prove_time:?}");
 
     // A changed sibling digest fails: the first one (an input batch path) and the last one (a
     // commit-phase path).
