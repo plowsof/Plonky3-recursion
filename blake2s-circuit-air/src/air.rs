@@ -154,7 +154,7 @@ impl Blake2sAir {
     }
 
     /// Verify a full round of the BLAKE2s compression.
-    fn verify_round<AB: AirBuilder>(
+    pub fn verify_round<AB: AirBuilder>(
         &self,
         builder: &mut AB,
         input: &Blake2sState<AB::Var>,

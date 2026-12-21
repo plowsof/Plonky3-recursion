@@ -27,7 +27,7 @@ pub fn blake2s_compress(input: &[u32; INPUT_WORDS]) -> [u32; OUTPUT_WORDS] {
     array::from_fn(|i| h[i] ^ state[i / 4][i % 4] ^ state[2 + i / 4][i % 4])
 }
 
-fn initial_state(input: &[u32; INPUT_WORDS]) -> [[u32; 4]; 4] {
+pub(crate) fn initial_state(input: &[u32; INPUT_WORDS]) -> [[u32; 4]; 4] {
     [
         array::from_fn(|i| input[16 + i]),
         array::from_fn(|i| input[20 + i]),
@@ -87,7 +87,7 @@ pub fn generate_trace_row<F: PrimeField64>(row: &mut Blake2sCols<F>, input: &[u3
     row.outputs[1] = array::from_fn(|i| u32_to_bits_le(input[20 + i] ^ state[1][i] ^ state[3][i]));
 }
 
-fn generate_trace_row_for_round<F: PrimeField64>(
+pub(crate) fn generate_trace_row_for_round<F: PrimeField64>(
     round_data: &mut FullRound<F>,
     state: &mut [[u32; 4]; 4],
     m_vec: &[u32; 16],

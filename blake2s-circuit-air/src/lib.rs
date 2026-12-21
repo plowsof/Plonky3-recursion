@@ -10,8 +10,10 @@ mod air;
 mod columns;
 mod constants;
 mod generation;
+mod rounds;
 
 pub use air::*;
 pub use columns::*;
 pub use constants::{BITS_PER_LIMB, IV, ROUNDS, SIGMA, U32_LIMBS};
 pub use generation::*;
+pub use rounds::*;
