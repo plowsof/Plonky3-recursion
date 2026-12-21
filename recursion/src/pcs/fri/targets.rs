@@ -1932,6 +1932,123 @@ where
     type Proof = ByteHidingProofTargets<F>;
 }
 
+/// `Recursive` proof targets for a non-hiding byte-hash `MerkleTreeMmcs` opening: no salts, and
+/// the sibling digests are MMCS private data, as in [`HashProofTargets`].
+pub struct ByteProofTargets<F> {
+    _phantom: PhantomData<F>,
+}
+
+impl<F: Field, EF: ExtensionField<F>> Recursive<EF> for ByteProofTargets<F> {
+    type Input = Vec<[u8; BYTE_DIGEST_LEN]>;
+
+    fn new(_circuit: &mut CircuitBuilder<EF>, _input: &Self::Input) -> Self {
+        Self {
+            _phantom: PhantomData,
+        }
+    }
+
+    fn get_values(_input: &Self::Input) -> Vec<EF> {
+        vec![]
+    }
+}
+
+impl<F> MmcsProofTargets for ByteProofTargets<F> {
+    fn salt_targets(&self) -> &[Vec<Target>] {
+        &[]
+    }
+}
+
+impl<F: Field, EF: ExtensionField<F>> RecursiveMultiProofTargets<EF> for ByteProofTargets<F> {
+    type MultiProof = PrunedMerklePaths<u8, BYTE_DIGEST_LEN>;
+
+    fn new_for_query(
+        _circuit: &mut CircuitBuilder<EF>,
+        _proof: &Self::MultiProof,
+        _query: usize,
+    ) -> Self {
+        Self {
+            _phantom: PhantomData,
+        }
+    }
+}
+
+impl<F: Field, EF: ExtensionField<F>> PreparedRecursiveMultiProofTargets<EF>
+    for ByteProofTargets<F>
+{
+    type Shape = ();
+
+    fn multiproof_shape(
+        _proof: &Self::MultiProof,
+        _query_matrix_counts: &[usize],
+    ) -> Result<Self::Shape, VerificationError> {
+        Ok(())
+    }
+
+    fn validate_multiproof_raw<I>(
+        _proof: &Self::MultiProof,
+        _query_matrix_counts: I,
+        required_salt_elems: Option<usize>,
+    ) -> Result<(), VerificationError>
+    where
+        I: ExactSizeIterator<Item = usize>,
+    {
+        if required_salt_elems.is_some() {
+            return Err(VerificationError::InvalidProofShape(
+                "ordinary FRI multiproof cannot carry salts".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl<F: Field> sealed::FriPrivateAdvice for ByteProofTargets<F> {}
+
+impl<F: Field, EF: ExtensionField<F>> FriPrivateAdvice<EF> for ByteProofTargets<F> {
+    fn checked_private_values_len(_proof: &Self::MultiProof) -> Result<usize, VerificationError> {
+        Ok(0)
+    }
+
+    fn add_private_resource_usage(
+        _proof: &Self::MultiProof,
+        _usage: &mut InputResourceUsage,
+        _limits: &VerifierLimits,
+    ) -> Result<(), VerificationError> {
+        Ok(())
+    }
+
+    fn compressed_frontier_hashes(proof: &Self::MultiProof) -> usize {
+        proof.sibling_hashes.len()
+    }
+}
+
+/// `Recursive` version of a non-hiding byte-hash `MerkleTreeMmcs` over scalar leaves, such as a
+/// BLAKE2s tree (`SerializingHasher` leaves, `CompressionFunctionFromHasher` nodes). Verify it
+/// with [`FriVerifierParams::with_byte_hash`].
+pub struct RecByteMmcs<F, H, C> {
+    pub hash: H,
+    pub compress: C,
+    _phantom: PhantomData<F>,
+}
+
+impl<F, EF, H, C> RecursiveMmcs<F, EF> for RecByteMmcs<F, H, C>
+where
+    F: Field + Serialize + DeserializeOwned,
+    EF: ExtensionField<F>,
+    H: CryptographicHasher<F, [u8; BYTE_DIGEST_LEN]> + Sync,
+    C: PseudoCompressionFunction<[u8; BYTE_DIGEST_LEN], 2> + Sync,
+    MerkleTreeMmcs<F, u8, H, C, 2, BYTE_DIGEST_LEN>: Mmcs<
+            F,
+            Commitment = MerkleCap<F, [u8; BYTE_DIGEST_LEN]>,
+            Proof = Vec<[u8; BYTE_DIGEST_LEN]>,
+        >,
+{
+    type Input = MerkleTreeMmcs<F, u8, H, C, 2, BYTE_DIGEST_LEN>;
+
+    type Commitment = ByteCapTargets<F>;
+
+    type Proof = ByteProofTargets<F>;
+}
+
 pub type InputProofTargets<F, EF, Inner> = Vec<BatchOpeningTargets<F, EF, Inner>>;
 
 /// Static salt metadata carried by the native MMCS input type.

@@ -140,3 +140,7 @@ path = "tests/blake2s_field_challenger.rs"
 [[test]]
 name = "blake2s_fri_recursion"
 path = "tests/blake2s_fri_recursion.rs"
+
+[[test]]
+name = "blake2s_circuit_recursion"
+path = "tests/blake2s_circuit_recursion.rs"

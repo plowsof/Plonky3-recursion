@@ -32,6 +32,7 @@ pub use backend::fri::FriRecursionConfig;
 pub use backend::{
     FriRecursionBackend, FriRecursionBackendD5, FriRecursionBackendD8, FriRecursionBackendForExt,
     replay_batch_layer_transcript, replay_recursion_input_transcript,
+    replay_trusted_batch_layer_transcript,
 };
 pub use challenger::{
     BinaryQueryContinuation, BinaryTower128Challenger, Blake2sFieldChallenger, CircuitChallenger,
@@ -73,6 +74,7 @@ pub use types::{
 };
 pub use verifier::{
     InputResourceUsage, ObservableCommitment, VerificationError, VerifierLimits,
-    verify_batch_circuit, verify_batch_circuit_with_challenger, verify_p3_uni_proof_circuit,
-    verify_p3_uni_proof_circuit_with_challenger,
+    verify_batch_circuit, verify_batch_circuit_with_challenger,
+    verify_p3_batch_proof_circuit_with_challenger, verify_p3_uni_proof_circuit,
+    verify_p3_uni_proof_circuit_with_challenger, verify_trusted_p3_batch_proof_circuit_with_challenger,
 };

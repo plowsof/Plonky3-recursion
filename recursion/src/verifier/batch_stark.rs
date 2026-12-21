@@ -688,24 +688,14 @@ where
         Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
 {
     let tables = reconstruct_batch_tables::<SC, TRACE_D>(config, proof, non_primitive_provers)?;
-    verify_p3_batch_proof_circuit_with_tables::<
-        SC,
-        Comm,
-        InputProof,
-        OpeningProof,
-        LG,
-        CP,
-        WIDTH,
-        RATE,
-        TRACE_D,
-    >(
+    verify_p3_batch_proof_circuit_with_tables::<SC, Comm, InputProof, OpeningProof, LG, _, TRACE_D>(
         config,
         circuit,
         proof,
         pcs_params,
         common_data,
         lookup_gadget,
-        challenger_perm_config,
+        CircuitChallenger::<WIDTH, RATE, CP>::new(challenger_perm_config),
         &tables,
         true,
     )
@@ -763,24 +753,140 @@ where
         .verify(proof, statement)
         .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
     let tables = trusted_batch_tables::<SC, TRACE_D>(verifier, statement)?;
-    verify_p3_batch_proof_circuit_with_tables::<
-        SC,
-        Comm,
-        InputProof,
-        OpeningProof,
-        LG,
-        CP,
-        WIDTH,
-        RATE,
-        TRACE_D,
-    >(
+    verify_p3_batch_proof_circuit_with_tables::<SC, Comm, InputProof, OpeningProof, LG, _, TRACE_D>(
         verifier.config(),
         circuit,
         proof,
         pcs_params,
         verifier.common_data(),
         lookup_gadget,
-        challenger_perm_config,
+        CircuitChallenger::<WIDTH, RATE, CP>::new(challenger_perm_config),
+        &tables,
+        false,
+    )
+}
+
+/// [`verify_p3_batch_proof_circuit`] with the caller's transcript, which must start fresh and
+/// match the native challenger the proof was made with, such as a BLAKE2s field transcript.
+/// The tables come from the proof's manifest; bind the relation separately (for example by
+/// exporting the preprocessed commitment), or use [`verify_trusted_p3_batch_proof_circuit_with_challenger`].
+#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
+pub fn verify_p3_batch_proof_circuit_with_challenger<
+    SC: StarkGenericConfig + 'static,
+    Comm: Recursive<
+            SC::Challenge,
+            Input = <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Commitment,
+        > + Clone
+        + ObservableCommitment,
+    InputProof: Recursive<SC::Challenge>,
+    OpeningProof: Recursive<SC::Challenge, Input = <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Proof>,
+    LG: RecursiveLookupGadget<SC::Challenge>,
+    Ch: RecursiveChallenger<Val<SC>, SC::Challenge>,
+    const TRACE_D: usize,
+>(
+    config: &SC,
+    circuit: &mut CircuitBuilder<SC::Challenge>,
+    proof: &p3_circuit_prover::batch_stark_prover::BatchStarkProof<SC>,
+    pcs_params: &PcsVerifierParams<SC, InputProof, OpeningProof, Comm>,
+    common_data: &CommonData<SC>,
+    lookup_gadget: &LG,
+    challenger: Ch,
+    non_primitive_provers: &[Box<dyn TableProver<SC>>],
+) -> Result<
+    (
+        BatchStarkVerifierInputsBuilder<SC, Comm, OpeningProof>,
+        Vec<NonPrimitiveOpId>,
+    ),
+    VerificationError,
+>
+where
+    <SC as StarkGenericConfig>::Pcs: RecursivePcs<
+            SC,
+            InputProof,
+            OpeningProof,
+            Comm,
+            <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain,
+        >,
+    Val<SC>: PrimeField64,
+    SC::Challenge: ExtensionField<Val<SC>> + PrimeCharacteristicRing + ExtractBinomialW<Val<SC>>,
+    <<SC as StarkGenericConfig>::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain: Clone,
+    SymbolicExpressionExt<Val<SC>, SC::Challenge>:
+        Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
+{
+    let tables = reconstruct_batch_tables::<SC, TRACE_D>(config, proof, non_primitive_provers)?;
+    verify_p3_batch_proof_circuit_with_tables::<SC, Comm, InputProof, OpeningProof, LG, Ch, TRACE_D>(
+        config,
+        circuit,
+        proof,
+        pcs_params,
+        common_data,
+        lookup_gadget,
+        challenger,
+        &tables,
+        true,
+    )
+}
+
+/// [`verify_trusted_p3_batch_proof_circuit`] with the caller's transcript, which must start fresh
+/// and match the native challenger the proof was made with, such as a BLAKE2s field transcript.
+/// The relation comes from `verifier`, never from the proof.
+#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
+pub fn verify_trusted_p3_batch_proof_circuit_with_challenger<
+    SC: StarkGenericConfig + 'static,
+    Comm: Recursive<
+            SC::Challenge,
+            Input = <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Commitment,
+        > + Clone
+        + ObservableCommitment,
+    InputProof: Recursive<SC::Challenge>,
+    OpeningProof: Recursive<SC::Challenge, Input = <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Proof>,
+    LG: RecursiveLookupGadget<SC::Challenge>,
+    Ch: RecursiveChallenger<Val<SC>, SC::Challenge>,
+    const TRACE_D: usize,
+>(
+    verifier: &CircuitVerifier<SC>,
+    circuit: &mut CircuitBuilder<SC::Challenge>,
+    proof: &p3_circuit_prover::batch_stark_prover::BatchStarkProof<SC>,
+    statement: &[Val<SC>],
+    pcs_params: &PcsVerifierParams<SC, InputProof, OpeningProof, Comm>,
+    lookup_gadget: &LG,
+    challenger: Ch,
+) -> Result<
+    (
+        BatchStarkVerifierInputsBuilder<SC, Comm, OpeningProof>,
+        Vec<NonPrimitiveOpId>,
+    ),
+    VerificationError,
+>
+where
+    SC::Challenger: p3_challenger::GrindingChallenger<Witness = p3_uni_stark::Val<SC>>,
+    <SC as StarkGenericConfig>::Pcs: RecursivePcs<
+            SC,
+            InputProof,
+            OpeningProof,
+            Comm,
+            <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain,
+        >,
+    Val<SC>: PrimeField64 + p3_circuit_prover::config::StarkField,
+    SC::Challenge: ExtensionField<Val<SC>> + PrimeCharacteristicRing + ExtractBinomialW<Val<SC>>,
+    <<SC as StarkGenericConfig>::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain: Clone,
+    SymbolicExpressionExt<Val<SC>, SC::Challenge>:
+        Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
+{
+    verifier
+        .verify(proof, statement)
+        .map_err(|error| VerificationError::InvalidProofShape(error.to_string()))?;
+    let tables = trusted_batch_tables::<SC, TRACE_D>(verifier, statement)?;
+    verify_p3_batch_proof_circuit_with_tables::<SC, Comm, InputProof, OpeningProof, LG, Ch, TRACE_D>(
+        verifier.config(),
+        circuit,
+        proof,
+        pcs_params,
+        verifier.common_data(),
+        lookup_gadget,
+        challenger,
         &tables,
         false,
     )
@@ -798,9 +904,7 @@ fn verify_p3_batch_proof_circuit_with_tables<
     InputProof: Recursive<SC::Challenge>,
     OpeningProof: Recursive<SC::Challenge, Input = <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Proof>,
     LG: RecursiveLookupGadget<SC::Challenge>,
-    CP: ChallengerPermConfig,
-    const WIDTH: usize,
-    const RATE: usize,
+    Ch: RecursiveChallenger<Val<SC>, SC::Challenge>,
     const TRACE_D: usize,
 >(
     config: &SC,
@@ -809,7 +913,7 @@ fn verify_p3_batch_proof_circuit_with_tables<
     pcs_params: &PcsVerifierParams<SC, InputProof, OpeningProof, Comm>,
     common_data: &CommonData<SC>,
     lookup_gadget: &LG,
-    challenger_perm_config: CP,
+    challenger: Ch,
     tables: &ReconstructedBatchTables<SC, TRACE_D>,
     rebuild_lookups: bool,
 ) -> Result<
@@ -868,16 +972,14 @@ where
 
     let common = &verifier_inputs.common_data;
 
-    let mmcs_op_ids = verify_batch_circuit::<
+    let mmcs_op_ids = verify_batch_circuit_with_challenger::<
         CircuitTablesAir<SC, TRACE_D>,
         SC,
         Comm,
         InputProof,
         OpeningProof,
         LG,
-        CP,
-        WIDTH,
-        RATE,
+        Ch,
     >(
         config,
         circuit_airs,
@@ -887,7 +989,7 @@ where
         pcs_params,
         common,
         lookup_gadget,
-        challenger_perm_config,
+        challenger,
     )?;
 
     Ok((verifier_inputs, mmcs_op_ids))

@@ -12,11 +12,11 @@ pub use params::{FriInputError, FriVerifierParams, FriVerifierParamsError, Nativ
 pub(crate) use targets::fri_pcs_transcript_seed;
 pub(crate) use targets::validate_merkle_cap_context;
 pub use targets::{
-    BYTE_DIGEST_LEN, BatchOpeningTargets, ByteCapTargets, ByteHidingProofTargets,
+    BYTE_DIGEST_LEN, BatchOpeningTargets, ByteCapTargets, ByteHidingProofTargets, ByteProofTargets,
     CommitPhaseProofStepTargets, FriProofTargets, HashProofTargets, HidingFriProofTargets,
     HidingHashProofTargets, HidingOpenedValuesTargets, InputProofTargets, MerkleCapTargets,
     MmcsProofTargets, PreparedRecursiveFriInputOpenings, PreparedRecursiveMultiProofTargets,
-    QueryProofTargets, RecByteHidingMmcs, RecExtensionValMmcs, RecExtensionValMmcsArity4,
+    QueryProofTargets, RecByteHidingMmcs, RecByteMmcs, RecExtensionValMmcs, RecExtensionValMmcsArity4,
     RecValHidingMmcs, RecValMmcs, RecValMmcsArity4, RecursiveFriInputOpenings,
     RecursiveMultiProofTargets, TwoAdicFriProofTargets, Witness, fri_proof_num_queries,
 };

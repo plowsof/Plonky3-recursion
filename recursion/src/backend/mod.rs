@@ -12,7 +12,10 @@ use context::{StarkLayoutPolicy, StarkPackingAuthority};
 pub use fri::{
     FriRecursionBackend, FriRecursionBackendD5, FriRecursionBackendD8, FriRecursionBackendForExt,
 };
-pub use transcript::{replay_batch_layer_transcript, replay_recursion_input_transcript};
+pub use transcript::{
+    replay_batch_layer_transcript, replay_recursion_input_transcript,
+    replay_trusted_batch_layer_transcript,
+};
 pub use whir::{WhirRecursionBackend, WhirRecursionBackendForExt, WhirRecursionConfig};
 
 /// Opaque checked verifier result used by built-in PCS backends.  The inner

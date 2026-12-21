@@ -1724,6 +1724,146 @@ where
     ))
 }
 
+/// [`restore_fri_query_paths`] for trees of any leaf packing `P` and digest word `W`, such as
+/// non-hiding BLAKE2s trees with 32-byte digests (`W = u8`) over a scalar (unpacked) field.
+/// `input_mmcs` and `commit_phase_tree` are the input and commit-phase trees the proof was made with.
+#[expect(clippy::type_complexity)]
+pub fn restore_fri_query_paths_with<
+    Val,
+    P,
+    W,
+    Challenge,
+    FriMmcs,
+    Challenger,
+    H,
+    C,
+    const N: usize,
+    const DIGEST_ELEMS: usize,
+>(
+    params: &FriParameters<FriMmcs>,
+    input_mmcs: &MerkleTreeMmcs<P, W, H, C, N, DIGEST_ELEMS>,
+    commit_phase_tree: &MerkleTreeMmcs<P, W, H, C, N, DIGEST_ELEMS>,
+    proof: &FriProof<
+        Challenge,
+        FriMmcs,
+        Challenger::Witness,
+        Vec<BatchMultiOpening<Val, MerkleTreeMmcs<P, W, H, C, N, DIGEST_ELEMS>>>,
+    >,
+    challenger: &mut Challenger,
+    commitments_with_opening_points: &[CommitmentWithOpeningPoints<
+        Challenge,
+        <MerkleTreeMmcs<P, W, H, C, N, DIGEST_ELEMS> as Mmcs<Val>>::Commitment,
+        TwoAdicMultiplicativeCoset<Val>,
+    >],
+) -> Result<Vec<FriQueryPaths<W::Value, DIGEST_ELEMS>>, FriError<MerkleTreeError, MerkleTreeError>>
+where
+    Val: TwoAdicField + PrimeField64 + Serialize + DeserializeOwned,
+    P: PackedValue<Value = Val>,
+    W: PackedValue,
+    W::Value: Eq + Clone + Serialize + DeserializeOwned,
+    Challenge: ExtensionField<Val>,
+    FriMmcs: Mmcs<
+            Challenge,
+            MultiProof = PrunedMerklePaths<W::Value, DIGEST_ELEMS>,
+            Error = MerkleTreeError,
+        >,
+    MerkleTreeMmcs<P, W, H, C, N, DIGEST_ELEMS>: Mmcs<
+            Val,
+            MultiProof = PrunedMerklePaths<W::Value, DIGEST_ELEMS>,
+            Error = MerkleTreeError,
+        >,
+    Challenger: FieldChallenger<Val> + GrindingChallenger + CanObserve<FriMmcs::Commitment>,
+    H: CryptographicHasher<Val, [W::Value; DIGEST_ELEMS]>
+        + CryptographicHasher<P, [W; DIGEST_ELEMS]>
+        + Sync,
+    C: PseudoCompressionFunction<[W::Value; DIGEST_ELEMS], N>
+        + PseudoCompressionFunction<[W; DIGEST_ELEMS], N>
+        + Sync,
+    [W::Value; DIGEST_ELEMS]: Serialize + DeserializeOwned,
+{
+    let layout = replay_fri_query_layout(
+        params,
+        input_mmcs,
+        proof,
+        challenger,
+        commitments_with_opening_points,
+    )?;
+
+    let mut input_paths_by_batch: Vec<Vec<Vec<[W::Value; DIGEST_ELEMS]>>> =
+        Vec::with_capacity(proof.input_openings.len());
+    for (batch, (batch_opening, CommitmentOpening { matrices: mats, .. })) in proof
+        .input_openings
+        .iter()
+        .zip(commitments_with_opening_points)
+        .enumerate()
+    {
+        let (batch_dims, reduced_indices) = input_batch_layout::<Val, Challenge, _, _>(
+            params,
+            batch,
+            layout.log_global_max_height,
+            &layout.indices,
+            mats,
+        )?;
+        input_paths_by_batch.push(
+            input_mmcs
+                .restore_and_recompute_paths(
+                    &batch_dims,
+                    &reduced_indices,
+                    &batch_opening.opened_values,
+                    &batch_opening.opening_proof,
+                )
+                .map_err(FriError::InputError)?
+                .into_iter()
+                .map(|path| path.siblings)
+                .collect(),
+        );
+    }
+
+    let mut commit_phase_paths_by_round: Vec<Vec<Vec<[W::Value; DIGEST_ELEMS]>>> =
+        Vec::with_capacity(layout.log_arities.len());
+    let mut log_current_height = layout.log_global_max_height;
+    for (round, (opening, &log_arity)) in proof
+        .commit_phase_openings
+        .iter()
+        .zip(&layout.log_arities)
+        .enumerate()
+    {
+        let log_folded_height = log_current_height - log_arity;
+        let dims = [commit_phase_dims::<Challenge, Val>(
+            log_arity,
+            log_folded_height,
+        )];
+        let opened_values: Vec<Vec<Vec<Val>>> = layout.rows_by_round[round]
+            .iter()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| Challenge::flatten_to_base(row.clone()))
+                    .collect()
+            })
+            .collect();
+        commit_phase_paths_by_round.push(
+            commit_phase_tree
+                .restore_and_recompute_paths(
+                    &dims,
+                    &layout.group_indices_by_round[round],
+                    &opened_values,
+                    &opening.opening_proof,
+                )
+                .map_err(FriError::CommitPhaseMmcsError)?
+                .into_iter()
+                .map(|path| path.siblings)
+                .collect(),
+        );
+        log_current_height = log_folded_height;
+    }
+
+    Ok(transpose_query_paths(
+        params.num_queries,
+        &input_paths_by_batch,
+        &commit_phase_paths_by_round,
+    ))
+}
+
 /// Hiding counterpart of [`restore_fri_query_paths`], for a FRI instance whose input and
 /// commit-phase MMCSs are salted [`p3_merkle_tree::MerkleTreeHidingMmcs`] trees.
 ///
