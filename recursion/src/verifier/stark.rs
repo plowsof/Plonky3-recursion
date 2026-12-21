@@ -16,6 +16,7 @@ use super::batch_stark::{
 use super::{ObservableCommitment, VerificationError, recompose_quotient_from_chunks_circuit};
 use crate::Target;
 use crate::challenger::CircuitChallenger;
+use crate::traits::RecursiveChallenger;
 use crate::challenger_perm::ChallengerPermConfig;
 use crate::input_contract::stark_layout::{
     CommitmentRole, InstanceLayout, MatrixRoute, NativeStarkLayout, checked_power_of_two,
@@ -229,6 +230,58 @@ where
     Val<SC>: PrimeField64,
     SC::Challenge: ExtensionField<Val<SC>> + PrimeCharacteristicRing,
 {
+    verify_p3_uni_proof_circuit_with_challenger::<A, SC, Comm, InputProof, OpeningProof, _>(
+        config,
+        air,
+        circuit,
+        proof_targets,
+        public_values,
+        preprocessed_commit,
+        pcs_params,
+        CircuitChallenger::<WIDTH, RATE, CP>::new(challenger_perm_config),
+    )
+}
+
+/// As [`verify_p3_uni_proof_circuit`], with the transcript run by `challenger`: for a proof whose
+/// native challenger is not a permutation sponge, such as `Blake2sFieldChallenger`'s.
+///
+/// # Errors
+///
+/// As [`verify_p3_uni_proof_circuit`].
+#[allow(clippy::too_many_arguments)]
+pub fn verify_p3_uni_proof_circuit_with_challenger<
+    A,
+    SC: StarkGenericConfig,
+    Comm: Recursive<
+            SC::Challenge,
+            Input = <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Commitment,
+        > + Clone
+        + ObservableCommitment,
+    InputProof: Recursive<SC::Challenge>,
+    OpeningProof: Recursive<SC::Challenge>,
+    Ch: RecursiveChallenger<Val<SC>, SC::Challenge>,
+>(
+    config: &SC,
+    air: &A,
+    circuit: &mut CircuitBuilder<SC::Challenge>,
+    proof_targets: &ProofTargets<SC, Comm, OpeningProof>,
+    public_values: &[Target],
+    preprocessed_commit: &Option<Comm>,
+    pcs_params: &PcsVerifierParams<SC, InputProof, OpeningProof, Comm>,
+    challenger: Ch,
+) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
+where
+    A: RecursiveAir<Val<SC>, SC::Challenge, LogUpGadget>,
+    <SC as StarkGenericConfig>::Pcs: RecursivePcs<
+            SC,
+            InputProof,
+            OpeningProof,
+            Comm,
+            <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain,
+        >,
+    Val<SC>: PrimeField64,
+    SC::Challenge: ExtensionField<Val<SC>> + PrimeCharacteristicRing,
+{
     let ProofTargets {
         commitments_targets:
             CommitmentTargets {
@@ -354,7 +407,7 @@ where
     // Generate all challenges (alpha, zeta, zeta_next, PCS challenges). The
     // opening layout determines the native order of claims absorbed by FRI.
     let (challenge_targets, mut challenger) =
-        get_circuit_challenges::<A, SC, Comm, InputProof, OpeningProof, CP, WIDTH, RATE>(
+        get_circuit_challenges::<A, SC, Comm, InputProof, OpeningProof, Ch>(
             air,
             config,
             proof_targets,
@@ -366,7 +419,7 @@ where
             &layout,
             circuit,
             pcs_params,
-            challenger_perm_config,
+            challenger,
         )?;
 
     let alpha = challenge_targets[0];
@@ -539,9 +592,7 @@ fn get_circuit_challenges<
         > + ObservableCommitment,
     InputProof: Recursive<SC::Challenge>,
     OpeningProof: Recursive<SC::Challenge>,
-    CP: ChallengerPermConfig,
-    const WIDTH: usize,
-    const RATE: usize,
+    Ch: RecursiveChallenger<Val<SC>, SC::Challenge>,
 >(
     _air: &A,
     config: &SC,
@@ -554,8 +605,8 @@ fn get_circuit_challenges<
     layout: &NativeStarkLayout<'_>,
     circuit: &mut CircuitBuilder<SC::Challenge>,
     pcs_params: &PcsVerifierParams<SC, InputProof, OpeningProof, Comm>,
-    challenger_perm_config: CP,
-) -> Result<(Vec<Target>, CircuitChallenger<WIDTH, RATE, CP>), CircuitBuilderError>
+    mut challenger: Ch,
+) -> Result<(Vec<Target>, Ch), CircuitBuilderError>
 where
     SC::Pcs: RecursivePcs<
             SC,
@@ -576,8 +627,6 @@ where
         .next_point(first_point)
         .expect("init_trace_domain should have next_point");
     let trace_domain_generator = next_point * first_point.inverse();
-
-    let mut challenger = CircuitChallenger::<WIDTH, RATE, CP>::new(challenger_perm_config);
 
     // Set up challenge parameters matching native challenger behavior
     let degree_bits = proof_targets.degree_bits;

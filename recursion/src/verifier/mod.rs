@@ -112,5 +112,5 @@ pub use limits::{InputResourceUsage, VerifierLimits};
 pub use observable::ObservableCommitment;
 pub(crate) use periodic::evaluate_periodic_columns_circuit;
 pub use quotient::recompose_quotient_from_chunks_circuit;
-pub use stark::verify_p3_uni_proof_circuit;
+pub use stark::{verify_p3_uni_proof_circuit, verify_p3_uni_proof_circuit_with_challenger};
 pub(crate) use stark::{plan_uni_native_layout, plan_uni_native_layout_with_policy};
