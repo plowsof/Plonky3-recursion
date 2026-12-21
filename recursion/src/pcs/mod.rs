@@ -17,7 +17,8 @@ pub use fri::{
 };
 pub use mmcs::{
     FriQueryLayout, FriQueryPaths, convert_merkle_proof_to_siblings, replay_fri_query_layout,
-    restore_fri_query_paths, restore_hiding_fri_query_paths, restore_whir_query_paths,
+    restore_fri_query_paths, restore_hiding_fri_query_paths, restore_hiding_fri_query_paths_with,
+    restore_whir_query_paths,
     set_fri_mmcs_private_data, set_fri_mmcs_private_data_arity4, set_whir_mmcs_private_data,
     verify_batch_circuit, verify_batch_circuit_arity4, verify_batch_circuit_from_extension_opened,
     verify_batch_circuit_from_extension_opened_arity4,

@@ -26,7 +26,7 @@ use super::context::{
     CheckedFriCommitment, CheckedFriOpening, ValidatedFriContext, validate_counted_fri_raw,
     validate_fri_context_with_caps, validate_fri_replacement_with_caps,
 };
-use super::{FriVerifierParams, NativeFriParams, verify_fri_circuit};
+use super::{FriVerifierParams, NativeFriParams, verify_fri_circuit, verify_fri_circuit_byte_hash};
 use crate::Target;
 use crate::input_contract::FriOpeningLayout;
 use crate::input_contract::fri::{
@@ -1663,6 +1663,275 @@ where
     type Proof = HidingHashProofTargets<F, DIGEST_ELEMS>;
 }
 
+/// Bytes in one digest of a byte-hash Merkle tree (BLAKE2s-256).
+pub const BYTE_DIGEST_LEN: usize = 32;
+
+/// `Recursive` cap of a byte-hash Merkle tree: one public target per digest byte.
+///
+/// The bytes are range-checked where the transcript observes the commitment.
+#[derive(Clone)]
+pub struct ByteCapTargets<F> {
+    pub cap_targets: Vec<[Target; BYTE_DIGEST_LEN]>,
+    _phantom: PhantomData<F>,
+}
+
+impl<F> ObservableCommitment for ByteCapTargets<F> {
+    fn to_observation_targets(&self) -> Vec<Target> {
+        self.cap_targets
+            .iter()
+            .flat_map(|entry| entry.iter().copied())
+            .collect()
+    }
+}
+
+impl<F: Field, EF: ExtensionField<F>> Recursive<EF> for ByteCapTargets<F> {
+    type Input = MerkleCap<F, [u8; BYTE_DIGEST_LEN]>;
+
+    fn new(circuit: &mut CircuitBuilder<EF>, input: &Self::Input) -> Self {
+        let cap_targets = (0..input.num_roots())
+            .map(|_| circuit.alloc_public_input_array("byte-hash MMCS cap entry"))
+            .collect();
+        Self {
+            cap_targets,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn get_values(input: &Self::Input) -> Vec<EF> {
+        input
+            .roots()
+            .iter()
+            .flat_map(|entry| entry.iter().map(|&b| EF::from_u8(b)))
+            .collect()
+    }
+}
+
+impl<F: Field, EF: ExtensionField<F>> PreparedRecursive<EF> for ByteCapTargets<F> {
+    type Shape = MerkleCapShape;
+
+    fn input_shape(input: &Self::Input) -> Result<Self::Shape, VerificationError> {
+        Ok(MerkleCapShape {
+            roots: input.num_roots(),
+        })
+    }
+}
+
+impl<F: Field, EF: ExtensionField<F>> CheckedRecursive<EF> for ByteCapTargets<F> {
+    fn validate_input(input: &Self::Input) -> Result<(), VerificationError> {
+        let roots = input.num_roots();
+        if roots == 0 || !roots.is_power_of_two() {
+            return Err(VerificationError::InvalidProofShape(
+                "MMCS commitment cap must have a non-empty power-of-two root count".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `Recursive` proof targets for an opening of a hiding byte-hash Merkle tree.
+///
+/// The native proof is `(salts, siblings)`. The salts enter the leaf hash and are private
+/// inputs here; the sibling digests are private inputs the FRI verifier allocates itself.
+pub struct ByteHidingProofTargets<F> {
+    /// Per-matrix salt targets, one inner vec per opened matrix.
+    pub salts: Vec<Vec<Target>>,
+    _phantom: PhantomData<F>,
+}
+
+impl<F: Field, EF: ExtensionField<F>> Recursive<EF> for ByteHidingProofTargets<F> {
+    type Input = (Vec<Vec<F>>, Vec<[u8; BYTE_DIGEST_LEN]>);
+
+    fn new(circuit: &mut CircuitBuilder<EF>, input: &Self::Input) -> Self {
+        let salts = input
+            .0
+            .iter()
+            .map(|salt| circuit.alloc_private_inputs(salt.len(), "hiding MMCS leaf salt"))
+            .collect();
+        Self {
+            salts,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn get_values(_input: &Self::Input) -> Vec<EF> {
+        vec![]
+    }
+
+    fn get_private_values(input: &Self::Input) -> Vec<EF> {
+        input
+            .0
+            .iter()
+            .flat_map(|salt| salt.iter().map(|&v| EF::from(v)))
+            .collect()
+    }
+}
+
+impl<F> MmcsProofTargets for ByteHidingProofTargets<F> {
+    fn salt_targets(&self) -> &[Vec<Target>] {
+        &self.salts
+    }
+}
+
+type ByteHidingMultiProof<F> = (Vec<Vec<Vec<F>>>, PrunedMerklePaths<u8, BYTE_DIGEST_LEN>);
+
+impl<F: Field, EF: ExtensionField<F>> RecursiveMultiProofTargets<EF> for ByteHidingProofTargets<F> {
+    type MultiProof = ByteHidingMultiProof<F>;
+
+    fn new_for_query(
+        circuit: &mut CircuitBuilder<EF>,
+        proof: &Self::MultiProof,
+        query: usize,
+    ) -> Self {
+        let salts = proof
+            .0
+            .get(query)
+            .map(|per_matrix| {
+                per_matrix
+                    .iter()
+                    .map(|salt| circuit.alloc_private_inputs(salt.len(), "hiding MMCS leaf salt"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Self {
+            salts,
+            _phantom: PhantomData,
+        }
+    }
+
+    fn get_private_values_for_query(proof: &Self::MultiProof, query: usize) -> Vec<EF> {
+        proof
+            .0
+            .get(query)
+            .into_iter()
+            .flatten()
+            .flat_map(|salt| salt.iter().map(|&v| EF::from(v)))
+            .collect()
+    }
+}
+
+impl<F: Field, EF: ExtensionField<F>> PreparedRecursiveMultiProofTargets<EF>
+    for ByteHidingProofTargets<F>
+{
+    type Shape = HidingOpeningAdviceShape;
+
+    fn multiproof_shape(
+        proof: &Self::MultiProof,
+        query_matrix_counts: &[usize],
+    ) -> Result<Self::Shape, VerificationError> {
+        <Self as PreparedRecursiveMultiProofTargets<EF>>::validate_multiproof_raw(
+            proof,
+            query_matrix_counts.iter().copied(),
+            None,
+        )?;
+        Ok(HidingOpeningAdviceShape {
+            salts: proof
+                .0
+                .iter()
+                .map(|matrices| matrices.iter().map(Vec::len).collect())
+                .collect(),
+        })
+    }
+
+    fn validate_multiproof_raw<I>(
+        proof: &Self::MultiProof,
+        query_matrix_counts: I,
+        required_salt_elems: Option<usize>,
+    ) -> Result<(), VerificationError>
+    where
+        I: ExactSizeIterator<Item = usize>,
+    {
+        if proof.0.len() != query_matrix_counts.len() {
+            return Err(VerificationError::InvalidProofShape(
+                "hiding FRI salt query count mismatch".into(),
+            ));
+        }
+        for (salts, expected) in proof.0.iter().zip(query_matrix_counts) {
+            if salts.len() != expected {
+                return Err(VerificationError::InvalidProofShape(
+                    "hiding FRI salt matrix count mismatch".into(),
+                ));
+            }
+            if let Some(salt_width) = required_salt_elems
+                && salts.iter().any(|salt| salt.len() != salt_width)
+            {
+                return Err(VerificationError::InvalidProofShape(
+                    "hiding FRI salt width mismatch".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<F: Field> sealed::FriPrivateAdvice for ByteHidingProofTargets<F> {}
+
+impl<F: Field, EF: ExtensionField<F>> FriPrivateAdvice<EF> for ByteHidingProofTargets<F> {
+    fn checked_private_values_len(proof: &Self::MultiProof) -> Result<usize, VerificationError> {
+        let mut total = 0usize;
+        for query in &proof.0 {
+            for matrix in query {
+                total = crate::pcs::fri::context::checked_add_len(
+                    total,
+                    matrix.len(),
+                    "hiding MMCS salt advice",
+                )?;
+            }
+        }
+        Ok(total)
+    }
+
+    fn add_private_resource_usage(
+        proof: &Self::MultiProof,
+        usage: &mut InputResourceUsage,
+        limits: &VerifierLimits,
+    ) -> Result<(), VerificationError> {
+        usage.add_metadata_entries(limits, proof.0.len())?;
+        for query in &proof.0 {
+            usage.add_metadata_entries(limits, query.len())?;
+            for matrix in query {
+                usage.check_matrix_width(limits, matrix.len())?;
+                usage.add_scalar_elements(limits, matrix.len())?;
+            }
+        }
+        Ok(())
+    }
+
+    fn compressed_frontier_hashes(proof: &Self::MultiProof) -> usize {
+        proof.1.sibling_hashes.len()
+    }
+}
+
+/// `Recursive` version of a hiding byte-hash `MerkleTreeHidingMmcs` over scalar leaves, such as
+/// a BLAKE2s tree (`SerializingHasher` leaves, `CompressionFunctionFromHasher` nodes). Verify
+/// it with [`FriVerifierParams::with_byte_hash`].
+pub struct RecByteHidingMmcs<F, const SALT_ELEMS: usize, H, C, R> {
+    pub hash: H,
+    pub compress: C,
+    _phantom: PhantomData<(F, R)>,
+}
+
+impl<F, EF, const SALT_ELEMS: usize, H, C, R> RecursiveMmcs<F, EF>
+    for RecByteHidingMmcs<F, SALT_ELEMS, H, C, R>
+where
+    F: Field + Serialize + DeserializeOwned,
+    EF: ExtensionField<F>,
+    H: CryptographicHasher<F, [u8; BYTE_DIGEST_LEN]> + Sync,
+    C: PseudoCompressionFunction<[u8; BYTE_DIGEST_LEN], 2> + Sync,
+    R: Rng + Send + SeedableRng + CryptoRng,
+    StandardUniform: Distribution<F>,
+    MerkleTreeHidingMmcs<F, u8, H, C, R, 2, BYTE_DIGEST_LEN, SALT_ELEMS>: Mmcs<
+            F,
+            Commitment = MerkleCap<F, [u8; BYTE_DIGEST_LEN]>,
+            Proof = (Vec<Vec<F>>, Vec<[u8; BYTE_DIGEST_LEN]>),
+        >,
+{
+    type Input = MerkleTreeHidingMmcs<F, u8, H, C, R, 2, BYTE_DIGEST_LEN, SALT_ELEMS>;
+
+    type Commitment = ByteCapTargets<F>;
+
+    type Proof = ByteHidingProofTargets<F>;
+}
+
 pub type InputProofTargets<F, EF, Inner> = Vec<BatchOpeningTargets<F, EF, Inner>>;
 
 /// Static salt metadata carried by the native MMCS input type.
@@ -2181,16 +2450,29 @@ where
             .map(|_| challenger.sample_bits(circuit, log_max_height))
             .collect::<Result<Vec<_>, _>>()?;
 
-        verify_fri_circuit(
-            circuit,
-            opening_proof,
-            alpha,
-            betas,
-            &index_bits_per_query,
-            commitments_with_opening_points,
-            log_blowup,
-            permutation_config,
-        )
+        match params.byte_hash() {
+            Some(hash) => verify_fri_circuit_byte_hash(
+                circuit,
+                opening_proof,
+                alpha,
+                betas,
+                &index_bits_per_query,
+                commitments_with_opening_points,
+                log_blowup,
+                permutation_config,
+                hash,
+            ),
+            None => verify_fri_circuit(
+                circuit,
+                opening_proof,
+                alpha,
+                betas,
+                &index_bits_per_query,
+                commitments_with_opening_points,
+                log_blowup,
+                permutation_config,
+            ),
+        }
     }
 
     fn selectors_at_point_circuit(
@@ -2682,16 +2964,29 @@ where
             &opening_proof.random_opened_values.rounds,
         )?;
 
-        verify_fri_circuit(
-            circuit,
-            fri_proof,
-            alpha,
-            betas,
-            &index_bits_per_query,
-            &merged_commitments,
-            log_blowup,
-            permutation_config,
-        )
+        match params.byte_hash() {
+            Some(hash) => verify_fri_circuit_byte_hash(
+                circuit,
+                fri_proof,
+                alpha,
+                betas,
+                &index_bits_per_query,
+                &merged_commitments,
+                log_blowup,
+                permutation_config,
+                hash,
+            ),
+            None => verify_fri_circuit(
+                circuit,
+                fri_proof,
+                alpha,
+                betas,
+                &index_bits_per_query,
+                &merged_commitments,
+                log_blowup,
+                permutation_config,
+            ),
+        }
     }
 
     fn selectors_at_point_circuit(

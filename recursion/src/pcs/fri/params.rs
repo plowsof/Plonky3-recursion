@@ -1,4 +1,4 @@
-use p3_circuit::ops::PermConfig;
+use p3_circuit::ops::{ByteHash, PermConfig};
 use p3_field::{PrimeField64, TwoAdicField};
 use p3_fri::FriParameters;
 use thiserror::Error;
@@ -270,6 +270,8 @@ pub struct FriVerifierParams {
     num_queries: usize,
     /// Mandatory permutation configuration for MMCS verification.
     permutation_config: PermConfig,
+    /// When set, the Merkle trees hash with this byte hash instead of the permutation.
+    byte_hash: Option<ByteHash>,
 }
 
 impl FriVerifierParams {
@@ -318,6 +320,7 @@ impl FriVerifierParams {
             query_pow_bits,
             num_queries,
             permutation_config: permutation_config.into(),
+            byte_hash: None,
         })
     }
 
@@ -364,6 +367,17 @@ impl FriVerifierParams {
     }
     pub const fn permutation_config(&self) -> PermConfig {
         self.permutation_config
+    }
+    /// The byte hash the Merkle trees use, if not the permutation.
+    pub const fn byte_hash(&self) -> Option<ByteHash> {
+        self.byte_hash
+    }
+    /// Verify Merkle openings of trees hashed with `hash` (such as BLAKE2s) instead of the
+    /// permutation. Sibling digests then become private inputs; see [`super::FriQueryPaths`].
+    #[must_use]
+    pub const fn with_byte_hash(mut self, hash: ByteHash) -> Self {
+        self.byte_hash = Some(hash);
+        self
     }
 }
 

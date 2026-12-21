@@ -1781,6 +1781,76 @@ where
     StandardUniform: Distribution<Val>,
     [Val; DIGEST_ELEMS]: Serialize + DeserializeOwned,
 {
+    restore_hiding_fri_query_paths_with::<Val, Val::Packing, Val::Packing, _, _, _, _, _, _, N, DIGEST_ELEMS, SALT_ELEMS>(
+        params,
+        input_mmcs,
+        input_tree,
+        commit_phase_tree,
+        proof,
+        challenger,
+        commitments_with_opening_points,
+    )
+}
+
+/// [`restore_hiding_fri_query_paths`] for trees of any leaf packing `P` and digest word `W`,
+/// such as BLAKE2s trees with 32-byte digests (`W = u8`) over a scalar (unpacked) field.
+#[expect(clippy::type_complexity)]
+pub fn restore_hiding_fri_query_paths_with<
+    Val,
+    P,
+    W,
+    Challenge,
+    FriMmcs,
+    Challenger,
+    R,
+    H,
+    C,
+    const N: usize,
+    const DIGEST_ELEMS: usize,
+    const SALT_ELEMS: usize,
+>(
+    params: &FriParameters<FriMmcs>,
+    input_mmcs: &MerkleTreeHidingMmcs<P, W, H, C, R, N, DIGEST_ELEMS, SALT_ELEMS>,
+    input_tree: &MerkleTreeMmcs<P, W, H, C, N, DIGEST_ELEMS>,
+    commit_phase_tree: &MerkleTreeMmcs<P, W, H, C, N, DIGEST_ELEMS>,
+    proof: &FriProof<
+        Challenge,
+        FriMmcs,
+        Challenger::Witness,
+        Vec<BatchMultiOpening<Val, MerkleTreeHidingMmcs<P, W, H, C, R, N, DIGEST_ELEMS, SALT_ELEMS>>>,
+    >,
+    challenger: &mut Challenger,
+    commitments_with_opening_points: &[CommitmentWithOpeningPoints<
+        Challenge,
+        <MerkleTreeHidingMmcs<P, W, H, C, R, N, DIGEST_ELEMS, SALT_ELEMS> as Mmcs<Val>>::Commitment,
+        TwoAdicMultiplicativeCoset<Val>,
+    >],
+) -> Result<Vec<FriQueryPaths<W::Value, DIGEST_ELEMS>>, FriError<MerkleTreeError, MerkleTreeError>>
+where
+    Val: TwoAdicField + PrimeField64 + Serialize + DeserializeOwned,
+    P: PackedValue<Value = Val>,
+    W: PackedValue,
+    W::Value: Eq + Clone + Serialize + DeserializeOwned,
+    Challenge: ExtensionField<Val>,
+    FriMmcs: Mmcs<
+            Challenge,
+            MultiProof = (Vec<Vec<Vec<Val>>>, PrunedMerklePaths<W::Value, DIGEST_ELEMS>),
+            Error = MerkleTreeError,
+        >,
+    MerkleTreeHidingMmcs<P, W, H, C, R, N, DIGEST_ELEMS, SALT_ELEMS>: Mmcs<
+            Val,
+            MultiProof = (Vec<Vec<Vec<Val>>>, PrunedMerklePaths<W::Value, DIGEST_ELEMS>),
+            Error = MerkleTreeError,
+        >,
+    Challenger: FieldChallenger<Val> + GrindingChallenger + CanObserve<FriMmcs::Commitment>,
+    H: CryptographicHasher<Val, [W::Value; DIGEST_ELEMS]>
+        + CryptographicHasher<P, [W; DIGEST_ELEMS]>
+        + Sync,
+    C: PseudoCompressionFunction<[W::Value; DIGEST_ELEMS], N>
+        + PseudoCompressionFunction<[W; DIGEST_ELEMS], N>
+        + Sync,
+    [W::Value; DIGEST_ELEMS]: Serialize + DeserializeOwned,
+{
     let layout = replay_fri_query_layout(
         params,
         input_mmcs,
@@ -1789,7 +1859,7 @@ where
         commitments_with_opening_points,
     )?;
 
-    let mut input_paths_by_batch: Vec<Vec<Vec<[Val; DIGEST_ELEMS]>>> =
+    let mut input_paths_by_batch: Vec<Vec<Vec<[W::Value; DIGEST_ELEMS]>>> =
         Vec::with_capacity(proof.input_openings.len());
     for (batch, (batch_opening, CommitmentOpening { matrices: mats, .. })) in proof
         .input_openings
@@ -1820,7 +1890,7 @@ where
         );
     }
 
-    let mut commit_phase_paths_by_round: Vec<Vec<Vec<[Val; DIGEST_ELEMS]>>> =
+    let mut commit_phase_paths_by_round: Vec<Vec<Vec<[W::Value; DIGEST_ELEMS]>>> =
         Vec::with_capacity(layout.log_arities.len());
     let mut log_current_height = layout.log_global_max_height;
     for (round, (opening, &log_arity)) in proof

@@ -8,13 +8,16 @@ use alloc::{format, vec};
 use core::iter;
 
 use hashbrown::HashMap;
-use p3_circuit::ops::PermConfig;
+use p3_circuit::ops::{ByteHash, PermConfig};
 use p3_circuit::{CircuitBuilder, NonPrimitiveOpId};
 use p3_field::coset::TwoAdicMultiplicativeCoset;
 use p3_field::{BasedVectorSpace, ExtensionField, Field, PrimeField64, TwoAdicField};
 use p3_matrix::Dimensions;
 use p3_util::zip_eq::zip_eq;
 
+use super::byte_mmcs::{
+    cap_from_observation, verify_byte_hash_batch, verify_byte_hash_batch_extension,
+};
 use super::{FriProofTargets, InputProofTargets};
 use crate::Target;
 use crate::pcs::{
@@ -878,6 +881,7 @@ fn open_input<F, EF, Comm>(
     batch_opened_values: &[Vec<Vec<Target>>], // Per batch -> per matrix -> per column
     batch_salts: &[Vec<Vec<Target>>],         // Per batch -> per matrix -> salt (hiding MMCS)
     permutation_config: PermConfig,
+    byte_hash: Option<ByteHash>,
     pre_packed_input_caps: &[Vec<Vec<Target>>],
 ) -> Result<(Vec<(usize, Target)>, Vec<NonPrimitiveOpId>), VerificationError>
 where
@@ -974,7 +978,18 @@ where
                 _ => None,
             };
 
-            let op_ids = if permutation_config.is_arity4_shape() {
+            let op_ids = if let Some(hash) = byte_hash {
+                verify_byte_hash_batch::<F, EF>(
+                    builder,
+                    hash,
+                    &commitment_cap,
+                    &dimensions,
+                    batch_index_bits,
+                    batch_openings,
+                    salts_for_batch,
+                )?;
+                Ok(Vec::new())
+            } else if permutation_config.is_arity4_shape() {
                 verify_batch_circuit_arity4::<F, EF>(
                     builder,
                     permutation_config,
@@ -1208,6 +1223,7 @@ fn verify_fri_circuit_engine<F, EF, RecMmcs, Inner, Witness, Comm>(
     commitments_with_opening_points: &ComsWithOpeningsTargets<Comm, TwoAdicMultiplicativeCoset<F>>,
     log_blowup: usize,
     permutation_config: PermConfig,
+    byte_hash: Option<ByteHash>,
 ) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
 where
     F: Field + TwoAdicField + PrimeField64,
@@ -1417,18 +1433,26 @@ where
         .iter()
         .map(|(commit, _)| {
             let lifted = commit.to_observation_targets();
-            commitment_cap_rows_from_lifted::<F, EF>(builder, permutation_config, &lifted)
+            if byte_hash.is_some() {
+                cap_from_observation::<EF, F>(builder, &lifted)
+            } else {
+                Ok(commitment_cap_rows_from_lifted::<F, EF>(builder, permutation_config, &lifted))
+            }
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
 
     let pre_packed_commit_caps: Vec<Vec<Vec<Target>>> = fri_proof_targets
         .commit_phase_commits
         .iter()
         .map(|commit| {
             let lifted = commit.to_observation_targets();
-            commitment_cap_rows_from_lifted::<F, EF>(builder, permutation_config, &lifted)
+            if byte_hash.is_some() {
+                cap_from_observation::<EF, F>(builder, &lifted)
+            } else {
+                Ok(commitment_cap_rows_from_lifted::<F, EF>(builder, permutation_config, &lifted))
+            }
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
 
     // Collect all MMCS operation IDs for private data setting
     let mut all_mmcs_op_ids = Vec::new();
@@ -1462,6 +1486,7 @@ where
             &batch_opened_values,
             &batch_salts,
             permutation_config,
+            byte_hash,
             &pre_packed_input_caps,
         )?;
         all_mmcs_op_ids.extend(input_mmcs_ops);
@@ -1588,7 +1613,18 @@ where
                     Some(phase_salts)
                 };
 
-                let commit_phase_ops = if permutation_config.is_arity4_shape() {
+                let commit_phase_ops = if let Some(hash) = byte_hash {
+                    verify_byte_hash_batch_extension::<F, EF>(
+                        builder,
+                        hash,
+                        &commitment_cap,
+                        &dimensions,
+                        &parent_index_bits,
+                        core::slice::from_ref(&evals),
+                        salts_for_phase,
+                    )?;
+                    Ok(Vec::new())
+                } else if permutation_config.is_arity4_shape() {
                     verify_batch_circuit_from_extension_opened_arity4::<F, EF>(
                         builder,
                         permutation_config,
@@ -1690,6 +1726,46 @@ where
         commitments_with_opening_points,
         log_blowup,
         permutation_config,
+        None,
+    )
+}
+
+/// [`verify_fri_circuit`] for Merkle trees hashed with the byte hash `hash`, such as BLAKE2s.
+///
+/// Returns no operation ids: the sibling digests are private inputs instead, allocated in the
+/// order of [`crate::pcs::FriQueryPaths`].
+pub fn verify_fri_circuit_byte_hash<F, EF, RecMmcs, Inner, Witness, Comm>(
+    builder: &mut CircuitBuilder<EF>,
+    fri_proof_targets: &FriProofTargets<F, EF, RecMmcs, InputProofTargets<F, EF, Inner>, Witness>,
+    alpha: Target,
+    betas: &[Target],
+    index_bits_per_query: &[Vec<Target>],
+    commitments_with_opening_points: &ComsWithOpeningsTargets<Comm, TwoAdicMultiplicativeCoset<F>>,
+    log_blowup: usize,
+    permutation_config: PermConfig,
+    hash: ByteHash,
+) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
+where
+    F: Field + TwoAdicField + PrimeField64,
+    EF: ExtensionField<F>,
+    RecMmcs: RecursiveExtensionMmcs<F, EF>,
+    RecMmcs::Commitment: ObservableCommitment,
+    RecMmcs::Proof: MmcsProofTargets,
+    Inner: RecursiveMmcs<F, EF>,
+    Inner::Proof: MmcsProofTargets,
+    Witness: Recursive<EF>,
+    Comm: ObservableCommitment,
+{
+    verify_fri_circuit_engine(
+        builder,
+        fri_proof_targets,
+        alpha,
+        betas,
+        index_bits_per_query,
+        commitments_with_opening_points,
+        log_blowup,
+        permutation_config,
+        Some(hash),
     )
 }
 
@@ -1810,6 +1886,7 @@ mod checked_geometry_tests {
             &openings,
             &salts,
             permutation.into(),
+            None,
             &cap_targets,
         )
         .expect("valid unequal-height input geometry");

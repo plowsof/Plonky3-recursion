@@ -71,5 +71,5 @@ pub use types::{
 };
 pub use verifier::{
     InputResourceUsage, ObservableCommitment, VerificationError, VerifierLimits,
-    verify_batch_circuit, verify_p3_uni_proof_circuit,
+    verify_batch_circuit, verify_batch_circuit_with_challenger, verify_p3_uni_proof_circuit,
 };

@@ -136,3 +136,7 @@ workspace = true
 [[test]]
 name = "blake2s_field_challenger"
 path = "tests/blake2s_field_challenger.rs"
+
+[[test]]
+name = "blake2s_fri_recursion"
+path = "tests/blake2s_fri_recursion.rs"

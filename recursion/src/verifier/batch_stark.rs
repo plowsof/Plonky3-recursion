@@ -939,6 +939,58 @@ where
     SC::Challenge: ExtensionField<Val<SC>> + PrimeCharacteristicRing,
     <<SC as StarkGenericConfig>::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain: Clone,
 {
+    verify_batch_circuit_with_challenger(
+        config,
+        airs,
+        circuit,
+        proof_targets,
+        public_values,
+        pcs_params,
+        common,
+        lookup_gadget,
+        CircuitChallenger::<WIDTH, RATE, CP>::new(challenger_perm_config),
+    )
+}
+
+/// [`verify_batch_circuit`] with the caller's transcript, which must start fresh and match the
+/// native challenger the proof was made with, such as a BLAKE2s field transcript.
+#[allow(clippy::too_many_arguments)]
+pub fn verify_batch_circuit_with_challenger<
+    A,
+    SC: StarkGenericConfig,
+    Comm: Recursive<
+            SC::Challenge,
+            Input = <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Commitment,
+        > + Clone
+        + ObservableCommitment,
+    InputProof: Recursive<SC::Challenge>,
+    OpeningProof: Recursive<SC::Challenge>,
+    LG: RecursiveLookupGadget<SC::Challenge>,
+    Ch: RecursiveChallenger<Val<SC>, SC::Challenge>,
+>(
+    config: &SC,
+    airs: &[A],
+    circuit: &mut CircuitBuilder<SC::Challenge>,
+    proof_targets: &BatchProofTargets<SC, Comm, OpeningProof>,
+    public_values: &[Vec<Target>],
+    pcs_params: &PcsVerifierParams<SC, InputProof, OpeningProof, Comm>,
+    common: &CommonDataTargets<SC, Comm>,
+    lookup_gadget: &LG,
+    mut challenger: Ch,
+) -> Result<Vec<NonPrimitiveOpId>, VerificationError>
+where
+    A: RecursiveAir<Val<SC>, SC::Challenge, LG>,
+    <SC as StarkGenericConfig>::Pcs: RecursivePcs<
+            SC,
+            InputProof,
+            OpeningProof,
+            Comm,
+            <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain,
+        >,
+    Val<SC>: PrimeField64,
+    SC::Challenge: ExtensionField<Val<SC>> + PrimeCharacteristicRing,
+    <<SC as StarkGenericConfig>::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain: Clone,
+{
     let BatchProofTargets {
         commitments_targets,
         flattened_opened_values_targets: flattened,
@@ -1215,7 +1267,6 @@ where
         has_randomization_commitment: SC::Pcs::ZK,
         ood_pow_bits: config.ood_proof_of_work_bits(),
     };
-    let mut challenger = CircuitChallenger::<WIDTH, RATE, CP>::new(challenger_perm_config);
     challenger.observe_seed(
         circuit,
         &domain_separator_seed(&transcript_shape.domain_separator::<Val<SC>, SC::Challenge>()),
