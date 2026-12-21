@@ -41,62 +41,43 @@ impl Blake2sFieldChallenger {
         BF: PrimeField64,
         EF: ExtensionField<BF> + Eq + Hash,
     {
-        assert_eq!(BF::ORDER_U64, KOALA_BEAR, "the BLAKE2s field transcript is written for KoalaBear");
-        Ok(Self { bytes: BinaryTower128Challenger::with_initial_bytes::<BF, EF>(circuit, ByteHash::Blake2s, &[])? })
+        assert_eq!(
+            BF::ORDER_U64,
+            KOALA_BEAR,
+            "the BLAKE2s field transcript is written for KoalaBear"
+        );
+        Ok(Self {
+            bytes: BinaryTower128Challenger::with_initial_bytes::<BF, EF>(
+                circuit,
+                ByteHash::Blake2s,
+                &[],
+            )?,
+        })
     }
 
-    /// The 4 little-endian bytes of `value`'s canonical integer.
-    fn canonical_bytes<BF, EF>(circuit: &mut CircuitBuilder<EF>, value: Target) -> Result<[Target; 4], CircuitBuilderError>
-    where
-        BF: PrimeField64,
-        EF: ExtensionField<BF>,
-    {
-        let bits = circuit.decompose_to_bits::<BF>(value, 31)?;
-        // 31 bits name v or v + p for v < 2^24 - 1, and p itself; only the integer below p is
-        // canonical. Those have all of bits 24..31 set and a nonzero low part, so: when the top 7
-        // bits are all set, the low 24 bits are zero.
-        let mut top = bits[24];
-        for &b in &bits[25..31] {
-            top = circuit.mul(top, b);
-        }
-        let low = Self::pack(circuit, &bits[..24]);
-        let both = circuit.mul(top, low);
-        circuit.assert_zero(both);
-        Ok([
-            Self::pack(circuit, &bits[0..8]),
-            Self::pack(circuit, &bits[8..16]),
-            Self::pack(circuit, &bits[16..24]),
-            Self::pack(circuit, &bits[24..31]),
-        ])
-    }
-
-    /// `sum bits[i] 2^i`.
-    fn pack<EF: p3_field::Field>(circuit: &mut CircuitBuilder<EF>, bits: &[Target]) -> Target {
-        let mut acc = circuit.define_const(EF::ZERO);
-        let mut weight = EF::ONE;
-        for &b in bits {
-            let w = circuit.define_const(weight);
-            let term = circuit.mul(w, b);
-            acc = circuit.add(acc, term);
-            weight = weight.double();
-        }
-        acc
-    }
-
-    fn try_observe<BF, EF>(&mut self, circuit: &mut CircuitBuilder<EF>, value: Target) -> Result<(), CircuitBuilderError>
+    fn try_observe<BF, EF>(
+        &mut self,
+        circuit: &mut CircuitBuilder<EF>,
+        value: Target,
+    ) -> Result<(), CircuitBuilderError>
     where
         BF: PrimeField64,
         EF: ExtensionField<BF> + Eq + Hash,
     {
-        let bytes = Self::canonical_bytes::<BF, EF>(circuit, value)?;
-        self.bytes.observe_bytes::<BF, EF>(circuit, &bytes)
+        // the same 4 bytes as canonical_bytes, as two words BLAKE2s absorbs whole
+        let words = circuit.koala_bear_canonical_words::<BF>(value)?;
+        self.bytes.observe_words_with_host::<p3_circuit::ops::binary_encoding::PrimeBinaryEncoding<BF>, EF>(circuit, &words)
     }
 
     /// Observes raw bytes (a commitment's digest), each constrained to `0..=255`.
     ///
     /// # Errors
     /// As [`BinaryTower128Challenger::observe_bytes`].
-    pub fn observe_bytes<BF, EF>(&mut self, circuit: &mut CircuitBuilder<EF>, bytes: &[Target]) -> Result<(), CircuitBuilderError>
+    pub fn observe_bytes<BF, EF>(
+        &mut self,
+        circuit: &mut CircuitBuilder<EF>,
+        bytes: &[Target],
+    ) -> Result<(), CircuitBuilderError>
     where
         BF: PrimeField64,
         EF: ExtensionField<BF> + Eq + Hash,
@@ -104,7 +85,10 @@ impl Blake2sFieldChallenger {
         self.bytes.observe_bytes::<BF, EF>(circuit, bytes)
     }
 
-    fn try_sample<BF, EF>(&mut self, circuit: &mut CircuitBuilder<EF>) -> Result<Target, CircuitBuilderError>
+    fn try_sample<BF, EF>(
+        &mut self,
+        circuit: &mut CircuitBuilder<EF>,
+    ) -> Result<Target, CircuitBuilderError>
     where
         BF: PrimeField64,
         EF: ExtensionField<BF> + Eq + Hash,
@@ -123,13 +107,20 @@ impl Blake2sFieldChallenger {
         Ok(acc)
     }
 
-    fn try_sample_bits<BF, EF>(&mut self, circuit: &mut CircuitBuilder<EF>, num_bits: usize) -> Result<Vec<Target>, CircuitBuilderError>
+    fn try_sample_bits<BF, EF>(
+        &mut self,
+        circuit: &mut CircuitBuilder<EF>,
+        num_bits: usize,
+    ) -> Result<Vec<Target>, CircuitBuilderError>
     where
         BF: PrimeField64,
         EF: ExtensionField<BF> + Eq + Hash,
     {
         if num_bits >= 32 || (1u64 << num_bits) >= BF::ORDER_U64 {
-            return Err(CircuitBuilderError::BinaryDecompositionTooManyBits { expected: 31, n_bits: num_bits });
+            return Err(CircuitBuilderError::BinaryDecompositionTooManyBits {
+                expected: 31,
+                n_bits: num_bits,
+            });
         }
         let bits = self.bytes.sample_byte_bits_with_host::<p3_circuit::ops::binary_encoding::PrimeBinaryEncoding<BF>, EF>(circuit, 4)?;
         Ok(bits[..num_bits].to_vec())
@@ -142,30 +133,47 @@ where
     EF: ExtensionField<BF> + Eq + Hash,
 {
     fn observe(&mut self, circuit: &mut CircuitBuilder<EF>, value: Target) {
-        self.try_observe::<BF, EF>(circuit, value).expect("BLAKE2s transcript observe");
+        self.try_observe::<BF, EF>(circuit, value)
+            .expect("BLAKE2s transcript observe");
     }
 
     fn sample(&mut self, circuit: &mut CircuitBuilder<EF>) -> Target {
-        self.try_sample::<BF, EF>(circuit).expect("BLAKE2s transcript sample")
+        self.try_sample::<BF, EF>(circuit)
+            .expect("BLAKE2s transcript sample")
     }
 
     fn observe_ext(&mut self, circuit: &mut CircuitBuilder<EF>, value: Target) {
-        let coeffs = circuit.decompose_ext_to_base_coeffs_with_coeff_lookups::<BF>(value).expect("extension coefficients");
+        let coeffs = circuit
+            .decompose_ext_to_base_coeffs_with_coeff_lookups::<BF>(value)
+            .expect("extension coefficients");
         for c in coeffs {
             RecursiveChallenger::<BF, EF>::observe(self, circuit, c);
         }
     }
 
     fn sample_ext(&mut self, circuit: &mut CircuitBuilder<EF>) -> Target {
-        let coeffs: Vec<_> = (0..EF::DIMENSION).map(|_| RecursiveChallenger::<BF, EF>::sample(self, circuit)).collect();
-        circuit.recompose_base_coeffs_to_ext_with_coeff_lookups::<BF>(&coeffs).expect("extension from coefficients")
+        let coeffs: Vec<_> = (0..EF::DIMENSION)
+            .map(|_| RecursiveChallenger::<BF, EF>::sample(self, circuit))
+            .collect();
+        circuit
+            .recompose_base_coeffs_to_ext_with_coeff_lookups::<BF>(&coeffs)
+            .expect("extension from coefficients")
     }
 
-    fn sample_bits(&mut self, circuit: &mut CircuitBuilder<EF>, num_bits: usize) -> Result<Vec<Target>, CircuitBuilderError> {
+    fn sample_bits(
+        &mut self,
+        circuit: &mut CircuitBuilder<EF>,
+        num_bits: usize,
+    ) -> Result<Vec<Target>, CircuitBuilderError> {
         self.try_sample_bits::<BF, EF>(circuit, num_bits)
     }
 
-    fn check_pow_witness(&mut self, circuit: &mut CircuitBuilder<EF>, witness_bits: usize, witness: Target) -> Result<(), CircuitBuilderError> {
+    fn check_pow_witness(
+        &mut self,
+        circuit: &mut CircuitBuilder<EF>,
+        witness_bits: usize,
+        witness: Target,
+    ) -> Result<(), CircuitBuilderError> {
         if witness_bits == 0 {
             return Ok(());
         }
@@ -180,7 +188,9 @@ where
 
     /// A commitment of a BLAKE2s Merkle tree: its digests' bytes.
     fn observe_commitment(&mut self, circuit: &mut CircuitBuilder<EF>, targets: &[Target]) {
-        self.bytes.observe_bytes::<BF, EF>(circuit, targets).expect("BLAKE2s transcript commitment");
+        self.bytes
+            .observe_bytes::<BF, EF>(circuit, targets)
+            .expect("BLAKE2s transcript commitment");
     }
 
     fn clear(&mut self, circuit: &mut CircuitBuilder<EF>) {

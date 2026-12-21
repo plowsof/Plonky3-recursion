@@ -299,6 +299,23 @@ where
         <Self as BinaryCircuitEncoding<F>>::check_carrier()
     }
 
+    /// BLAKE2s absorbs each word whole as one of its input limbs, which its table constrains
+    /// to sixteen bits, and returns its output limbs, which the table derives from bits; the
+    /// other hashes split the words into checked bytes.
+    fn hash_words(
+        builder: &mut CircuitBuilder<F>,
+        hash: ByteHash,
+        words: &[ExprId],
+    ) -> Result<Vec<ExprId>, CircuitBuilderError> {
+        <Self as BinaryCircuitHost<F>>::check_hash(hash)?;
+        if hash == ByteHash::Blake2s {
+            return builder.blake2s_packed_bytes(words, 2 * words.len());
+        }
+        let bytes = Self::bytes_from_words(builder, words)?;
+        let digest = Self::hash_bytes(builder, hash, &bytes)?;
+        Self::words_from_bytes(builder, &digest)
+    }
+
     fn hash_bytes(
         builder: &mut CircuitBuilder<F>,
         hash: ByteHash,

@@ -117,7 +117,10 @@ impl<F: Field> VerifiedStatementTargets<F> {
         BF: PrimeField64,
         F: ExtensionField<BF> + PrimeCharacteristicRing + Eq + Hash,
     {
-        if !Arc::ptr_eq(&self.builder_capability, &builder.statement_target_capability) {
+        if !Arc::ptr_eq(
+            &self.builder_capability,
+            &builder.statement_target_capability,
+        ) {
             return Err(CircuitBuilderError::StatementTargetCapabilityMismatch);
         }
         let derived = derive(builder, &self.base_targets);
@@ -2505,7 +2508,11 @@ where
         if config.d() != 1 || inputs.len() != config.width() {
             return Err(CircuitBuilderError::Poseidon2ConfigMismatch {
                 expected: format!("D=1 configuration with {} inputs", config.width()),
-                got: format!("D={} configuration with {} inputs", config.d(), inputs.len()),
+                got: format!(
+                    "D={} configuration with {} inputs",
+                    config.d(),
+                    inputs.len()
+                ),
             });
         }
         self.push_scope("poseidon2_perm_for_challenger_base");

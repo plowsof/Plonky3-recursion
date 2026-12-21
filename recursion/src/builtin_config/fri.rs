@@ -663,7 +663,11 @@ pub fn koala_bear_d8_poseidon2_w24_salted<R>(
 where
     R: CryptoRng + SeedableRng,
 {
-    validate_factory_descriptor(descriptor, limits, SuiteIdV1::KoalaBearD8Poseidon2W24SaltedFri)?;
+    validate_factory_descriptor(
+        descriptor,
+        limits,
+        SuiteIdV1::KoalaBearD8Poseidon2W24SaltedFri,
+    )?;
     let input_perm = default_koalabear_poseidon2_24();
     let input_mmcs: SaltedMmcs<KoalaBear, Poseidon2KoalaBear<24>, R, 24, 12, 12> =
         MerkleTreeHidingMmcs::new(

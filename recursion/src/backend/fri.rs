@@ -11,8 +11,7 @@ use p3_circuit_prover::batch_stark_prover::{
     lookups_for_circuit_table_air, poseidon1_air_builders_d5, poseidon1_air_builders_for_configs,
     poseidon1_preprocessor, poseidon1_table_provers_d5, poseidon2_air_builders_d5,
     poseidon2_air_builders_d8, poseidon2_air_builders_for_configs, poseidon2_preprocessor,
-    poseidon2_table_provers_d5, poseidon2_table_provers_d8,
-    recompose_preprocessor,
+    poseidon2_table_provers_d5, poseidon2_table_provers_d8, recompose_preprocessor,
 };
 use p3_circuit_prover::common::{NpoAirBuilder, NpoPreprocessor};
 use p3_circuit_prover::config::StarkField;

@@ -136,13 +136,13 @@ where
             let coeffs = builder
                 .decompose_ext_to_base_coeffs_fresh_via_alu::<F>(ext)
                 .map_err(|e| {
-                    VerificationError::InvalidProofShape(alloc::format!(
-                        "byte-hash opening: {e:?}"
-                    ))
+                    VerificationError::InvalidProofShape(alloc::format!("byte-hash opening: {e:?}"))
                 })?;
             base.extend(coeffs);
         }
         base_rows.push(base);
     }
-    verify_byte_hash_batch::<F, EF>(builder, hash, cap, dimensions, index_bits, &base_rows, salts)
+    verify_byte_hash_batch::<F, EF>(
+        builder, hash, cap, dimensions, index_bits, &base_rows, salts,
+    )
 }

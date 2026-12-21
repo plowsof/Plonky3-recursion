@@ -1436,7 +1436,11 @@ where
             if byte_hash.is_some() {
                 cap_from_observation::<EF, F>(builder, &lifted)
             } else {
-                Ok(commitment_cap_rows_from_lifted::<F, EF>(builder, permutation_config, &lifted))
+                Ok(commitment_cap_rows_from_lifted::<F, EF>(
+                    builder,
+                    permutation_config,
+                    &lifted,
+                ))
             }
         })
         .collect::<Result<_, _>>()?;
@@ -1449,7 +1453,11 @@ where
             if byte_hash.is_some() {
                 cap_from_observation::<EF, F>(builder, &lifted)
             } else {
-                Ok(commitment_cap_rows_from_lifted::<F, EF>(builder, permutation_config, &lifted))
+                Ok(commitment_cap_rows_from_lifted::<F, EF>(
+                    builder,
+                    permutation_config,
+                    &lifted,
+                ))
             }
         })
         .collect::<Result<_, _>>()?;

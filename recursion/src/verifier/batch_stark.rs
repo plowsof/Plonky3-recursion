@@ -1300,12 +1300,8 @@ where
     }
 
     // Fetch lookups and sample their challenges.
-    let challenges_per_instance = get_perm_challenges::<SC, _, LG>(
-        circuit,
-        &mut challenger,
-        all_lookups,
-        lookup_gadget,
-    );
+    let challenges_per_instance =
+        get_perm_challenges::<SC, _, LG>(circuit, &mut challenger, all_lookups, lookup_gadget);
 
     // Then, observe the permutation commitment, if any, and every present lookup terminal.
     if let Some(permutation) = &commitments_targets.permutation_targets {
@@ -2723,12 +2719,7 @@ mod create_alu_air_tests {
         let claims = collect_opened_values_circuit::<Config>(&target_instances, &[], &layout);
         let seed =
             crate::pcs::fri::fri_pcs_transcript_seed::<F, EF>(claimed_evaluation_counts(&claims));
-        observe_claims_circuit::<Config, _>(
-            &mut circuit,
-            &mut circuit_challenger,
-            &seed,
-            &claims,
-        );
+        observe_claims_circuit::<Config, _>(&mut circuit, &mut circuit_challenger, &seed, &claims);
         let _circuit_alpha =
             RecursiveChallenger::<F, EF>::sample_ext(&mut circuit_challenger, &mut circuit);
         for _ in 0..2 {

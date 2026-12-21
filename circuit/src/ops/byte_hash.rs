@@ -170,6 +170,62 @@ where
         Ok(limbs)
     }
 
+    /// The canonical integer of a KoalaBear element as two little-endian 16-bit words, for a
+    /// transcript that absorbs them whole into a hash whose table constrains each input word to
+    /// 16 bits (BLAKE2s). The high word is decomposed into bits here, which checks its range and
+    /// that the integer is below `p`; the low word's range is left to the hash, so both words
+    /// must be hashed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::decompose_to_bits`].
+    ///
+    /// # Panics
+    ///
+    /// On a base field other than KoalaBear.
+    pub fn koala_bear_canonical_words<BF>(
+        &mut self,
+        value: ExprId,
+    ) -> Result<[ExprId; 2], CircuitBuilderError>
+    where
+        BF: PrimeField64,
+        F: ExtensionField<BF>,
+    {
+        assert_eq!(BF::ORDER_U64, 0x7f00_0001, "written for KoalaBear");
+        let split = self
+            .push_unconstrained_op(
+                vec![vec![value]],
+                2,
+                LimbSplitHint::<BF>::new(),
+                "canonical_words",
+            )
+            .2;
+        let (lo, hi) = match split.as_slice() {
+            [Some(lo), Some(hi)] => (*lo, *hi),
+            _ => return Err(CircuitBuilderError::MissingOutput),
+        };
+        let shift = self.define_const(F::from_u32(1 << LIMB_BITS));
+        let joined = self.mul_add(hi, shift, lo);
+        self.connect(value, joined);
+        // below p = 0x7f00_0001: hi < 0x8000, and if hi >= 0x7f00 then hi = 0x7f00 and lo = 0
+        let bits = self.decompose_to_bits::<BF>(hi, LIMB_BITS)?;
+        self.assert_zero(bits[15]);
+        let mut top = bits[8];
+        for &b in &bits[9..15] {
+            top = self.mul(top, b);
+        }
+        let mut low_byte = self.define_const(F::ZERO);
+        for (i, &b) in bits[..8].iter().enumerate() {
+            let weight = self.define_const(F::from_u32(1 << i));
+            low_byte = self.mul_add(b, weight, low_byte);
+        }
+        // both terms are below 2^16 + 2^8, so their sum is zero only if both are
+        let rest = self.add(low_byte, lo);
+        let both = self.mul(top, rest);
+        self.assert_zero(both);
+        Ok([lo, hi])
+    }
+
     /// `hash` of a message given as little-endian 16-bit limbs; returns the 32-byte digest as
     /// [`DIGEST_LIMBS`] limbs.
     ///

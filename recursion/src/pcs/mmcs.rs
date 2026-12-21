@@ -1781,7 +1781,20 @@ where
     StandardUniform: Distribution<Val>,
     [Val; DIGEST_ELEMS]: Serialize + DeserializeOwned,
 {
-    restore_hiding_fri_query_paths_with::<Val, Val::Packing, Val::Packing, _, _, _, _, _, _, N, DIGEST_ELEMS, SALT_ELEMS>(
+    restore_hiding_fri_query_paths_with::<
+        Val,
+        Val::Packing,
+        Val::Packing,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        N,
+        DIGEST_ELEMS,
+        SALT_ELEMS,
+    >(
         params,
         input_mmcs,
         input_tree,
@@ -1817,7 +1830,12 @@ pub fn restore_hiding_fri_query_paths_with<
         Challenge,
         FriMmcs,
         Challenger::Witness,
-        Vec<BatchMultiOpening<Val, MerkleTreeHidingMmcs<P, W, H, C, R, N, DIGEST_ELEMS, SALT_ELEMS>>>,
+        Vec<
+            BatchMultiOpening<
+                Val,
+                MerkleTreeHidingMmcs<P, W, H, C, R, N, DIGEST_ELEMS, SALT_ELEMS>,
+            >,
+        >,
     >,
     challenger: &mut Challenger,
     commitments_with_opening_points: &[CommitmentWithOpeningPoints<
@@ -1834,12 +1852,18 @@ where
     Challenge: ExtensionField<Val>,
     FriMmcs: Mmcs<
             Challenge,
-            MultiProof = (Vec<Vec<Vec<Val>>>, PrunedMerklePaths<W::Value, DIGEST_ELEMS>),
+            MultiProof = (
+                Vec<Vec<Vec<Val>>>,
+                PrunedMerklePaths<W::Value, DIGEST_ELEMS>,
+            ),
             Error = MerkleTreeError,
         >,
     MerkleTreeHidingMmcs<P, W, H, C, R, N, DIGEST_ELEMS, SALT_ELEMS>: Mmcs<
             Val,
-            MultiProof = (Vec<Vec<Vec<Val>>>, PrunedMerklePaths<W::Value, DIGEST_ELEMS>),
+            MultiProof = (
+                Vec<Vec<Vec<Val>>>,
+                PrunedMerklePaths<W::Value, DIGEST_ELEMS>,
+            ),
             Error = MerkleTreeError,
         >,
     Challenger: FieldChallenger<Val> + GrindingChallenger + CanObserve<FriMmcs::Commitment>,

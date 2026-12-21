@@ -7,10 +7,10 @@ use p3_field::{ExtensionField, PrimeField64};
 use p3_uni_stark::{StarkGenericConfig, Val};
 
 use super::Recursive;
-use crate::types::{OpenedValuesTargetsWithLookups, RecursiveLagrangeSelectors};
-use crate::verifier::VerificationError;
 use crate::Target;
 use crate::traits::RecursiveChallenger;
+use crate::types::{OpenedValuesTargetsWithLookups, RecursiveLagrangeSelectors};
+use crate::verifier::VerificationError;
 
 /// Type alias for commitments with their opening points.
 ///

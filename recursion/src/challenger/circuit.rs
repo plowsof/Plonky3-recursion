@@ -256,8 +256,9 @@ impl<const WIDTH: usize, const RATE: usize, C: ChallengerPermConfig>
 
         if WIDTH != 16 {
             // Wider D=1 states (width 24) go through the slice-based builder call.
-            let wide: Vec<Option<Target>> =
-                (0..WIDTH).map(|i| if i < RATE { Some(self.state[i]) } else { None }).collect();
+            let wide: Vec<Option<Target>> = (0..WIDTH)
+                .map(|i| if i < RATE { Some(self.state[i]) } else { None })
+                .collect();
             self.state = circuit
                 .add_poseidon2_perm_for_challenger_base_wide(
                     poseidon2_config,

@@ -450,11 +450,20 @@ where
         let zero = self.define_const(F::ZERO);
         for (i, block) in blocks.iter().enumerate() {
             let last = i + 1 == blocks.len();
-            let t = if last { message_bytes } else { (i + 1) * BLAKE2S_BLOCK_BYTES } as u64;
+            let t = if last {
+                message_bytes
+            } else {
+                (i + 1) * BLAKE2S_BLOCK_BYTES
+            } as u64;
             let mut input = block.to_vec();
             input.resize(BLOCK_LIMBS, zero);
             input.extend_from_slice(&h);
-            let tail = [t as u32, (t >> 32) as u32, if last { u32::MAX } else { 0 }, 0];
+            let tail = [
+                t as u32,
+                (t >> 32) as u32,
+                if last { u32::MAX } else { 0 },
+                0,
+            ];
             input.extend(self.blake2s_constant_words(&tail));
             h = self.add_blake2s_compress(&input)?;
         }
