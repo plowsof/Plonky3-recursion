@@ -322,6 +322,9 @@ where
                 // Lookup contexts are rebuilt from the trusted reconstructed table AIRs, so
                 // supplied lookups do not select behavior in these built-in high-level paths.
                 lookups: _,
+                // Fields a patched batch-stark caches (such as quotient chunk counts) are
+                // derived again from the AIRs, so they select nothing here either.
+                ..
             } = common_data;
             let preprocessed = common_preprocessed
                 .as_ref()

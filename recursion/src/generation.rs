@@ -341,6 +341,7 @@ where
             preprocessed_width: pre_w,
             main_width: air.width(),
             num_public_values: air.num_public_values(),
+            num_periodic_columns: air.num_periodic_columns(),
             ..Default::default()
         };
         let base_db = degree_bits[i].checked_sub(config.is_zk()).ok_or(
