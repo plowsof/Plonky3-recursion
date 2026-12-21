@@ -2981,6 +2981,32 @@ where
     SymbolicExpressionExt<Val<SC>, SC::Challenge>:
         Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
 {
+    /// The log2 heights of the tables `prepare_circuit` would commit, without committing them: to choose a
+    /// blowup that keeps every table's low-degree extension within the field's two-adic subgroup.
+    pub fn trace_degree_bits<EF, const D: usize>(
+        &self,
+        circuit: &p3_circuit::Circuit<EF>,
+        preprocessors: &[Box<dyn NpoPreprocessor<Val<SC>>>],
+        air_builders: &[Box<dyn NpoAirBuilder<SC, D>>],
+        constraint_profile: ConstraintProfile,
+    ) -> Result<Vec<usize>, BatchStarkProverError>
+    where
+        EF: Field + ExtensionField<Val<SC>> + ExtractBinomialW<Val<SC>>,
+    {
+        let finalized = finalize_circuit_tables::<SC, EF, D>(
+            circuit,
+            &self.table_packing,
+            preprocessors,
+            air_builders,
+            constraint_profile,
+            self.alu_variant,
+            self.config.is_zk() != 0,
+        )
+        .map_err(|error| BatchStarkProverError::RelationMismatch(error.to_string()))?;
+        let (_, relation, _, _) = finalized.into_parts();
+        Ok(relation.trace_degree_bits().to_vec())
+    }
+
     /// Finalize a circuit relation, commit its preprocessing exactly once, and return an opaque
     /// reusable proving owner. Custom NPO builders must explicitly implement trusted metadata.
     pub fn prepare_circuit<EF, const D: usize>(
