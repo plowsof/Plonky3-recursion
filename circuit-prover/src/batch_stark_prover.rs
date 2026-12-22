@@ -72,7 +72,10 @@ mod poseidon2;
 mod recompose;
 mod statement;
 
-pub use blake2s::{Blake2sCompressAirBuilder, Blake2sCompressPreprocessor, Blake2sCompressProver};
+pub use blake2s::{
+    Blake2sCompressAirBuilder, Blake2sCompressPreprocessor, Blake2sCompressProver,
+    set_blake2s_bus_trace,
+};
 pub use blake3::{Blake3CompressAirBuilder, Blake3CompressPreprocessor, Blake3CompressProver};
 pub use dynamic_air::{
     BatchAir, BatchTableInstance, CloneableBatchAir, DynamicAirEntry, TableProver,
@@ -2311,7 +2314,7 @@ where
                     (
                         inst.op_type.clone(),
                         AirTableShape {
-                            main_cols: inst.trace.width(),
+                            main_cols: BaseAir::width(&inst.air),
                             prep_cols,
                             rows: rows / inst.lanes,
                             lanes: inst.lanes,
@@ -2469,6 +2472,13 @@ where
 
             if self.debug_lookups {
                 use p3_lookup::debug_util::{LookupDebugInstance, check_lookups};
+
+                assert!(
+                    instances
+                        .iter()
+                        .all(|inst| inst.trace.width() == BaseAir::width(inst.air)),
+                    "the lookup check reads whole traces (set_blake2s_bus_trace is on)"
+                );
 
                 let mut preprocessed_traces: Vec<Option<RowMajorMatrix<Val<SC>>>> = instances
                     .iter()

@@ -3,6 +3,8 @@
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::any::Any;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use hashbrown::HashMap;
 use p3_baby_bear::BabyBear;
@@ -35,11 +37,57 @@ where
 {
 }
 
+/// The least height at which the table is handed over as its bus columns alone.
+static BUS_TRACE_FROM: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// Hand tables of at least `min_height` rows to the batch prover as their bus columns alone, the
+/// table's last columns, instead of the whole trace (`usize::MAX`, the default: never).
+///
+/// The bus columns are under a hundredth of the table and determine the rest of it. Only for a
+/// `p3-batch-stark` that makes the rest again: the published one needs the whole trace.
+pub fn set_blake2s_bus_trace(min_height: usize) {
+    BUS_TRACE_FROM.store(min_height, Ordering::SeqCst);
+}
+
 /// Table prover for BLAKE2s compressions, one call per row.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Blake2sCompressProver<const D: usize>;
 
 impl<const D: usize> Blake2sCompressProver<D> {
+    /// The instance for these calls, with an AIR over the given per-call preprocessed values.
+    fn instance<SC>(
+        packing: &TablePacking,
+        t: &Blake2sCompressTrace,
+        preprocessed: Vec<Val<SC>>,
+    ) -> BatchTableInstance<SC>
+    where
+        SC: StarkGenericConfig + 'static + Send + Sync,
+        Val<SC>: StarkField,
+        SymbolicExpressionExt<Val<SC>, SC::Challenge>:
+            Algebra<SymbolicExpression<Val<SC>>> + Algebra<SC::Challenge>,
+    {
+        let op_type = NpoTypeId::blake2s_compress();
+        let num_ops = t.operations.len();
+        let min_height = packing
+            .npo_min_height(&op_type)
+            .unwrap_or_else(|| packing.min_trace_height());
+        let height = Blake2sCompressAir::<Val<SC>, D>::height_for(num_ops, min_height);
+        let air = Blake2sCompressAir::<Val<SC>, D>::new_with_preprocessed(preprocessed, min_height);
+        let trace = if height >= BUS_TRACE_FROM.load(Ordering::SeqCst) {
+            Blake2sCompressAir::<Val<SC>, D>::bus_trace_to_matrix(&t.operations, height)
+        } else {
+            Blake2sCompressAir::<Val<SC>, D>::trace_to_matrix(&t.operations, height)
+        };
+        BatchTableInstance {
+            op_type,
+            air: DynamicAirEntry::new(Box::new(air)),
+            trace,
+            public_values: Vec::new(),
+            rows: num_ops,
+            lanes: 1,
+        }
+    }
+
     fn batch_instance_base<SC>(
         &self,
         _config: &SC,
@@ -59,9 +107,6 @@ impl<const D: usize> Blake2sCompressProver<D> {
         }
         let t = trace.as_any().downcast_ref::<Blake2sCompressTrace>()?;
         let num_ops = t.operations.len();
-        let min_height = packing
-            .npo_min_height(&op_type)
-            .unwrap_or_else(|| packing.min_trace_height());
 
         // The instance carries the call indices; the committed preprocessed trace, which also
         // carries the output multiplicities, comes from the prepared prover data.
@@ -78,18 +123,7 @@ impl<const D: usize> Blake2sCompressProver<D> {
             }
         }
 
-        let height = Blake2sCompressAir::<Val<SC>, D>::height_for(num_ops, min_height);
-        let air = Blake2sCompressAir::<Val<SC>, D>::new_with_preprocessed(preprocessed, min_height);
-        let matrix = Blake2sCompressAir::<Val<SC>, D>::trace_to_matrix(&t.operations, height);
-
-        Some(BatchTableInstance {
-            op_type,
-            air: DynamicAirEntry::new(Box::new(air)),
-            trace: matrix,
-            public_values: Vec::new(),
-            rows: num_ops,
-            lanes: 1,
-        })
+        Some(Self::instance::<SC>(packing, t, preprocessed))
     }
 }
 
@@ -106,6 +140,29 @@ where
 
     fn lanes(&self) -> usize {
         1
+    }
+
+    /// The committed preprocessed values as they are: the call indices need no second pass.
+    fn batch_instance_with_committed_preprocessed(
+        &self,
+        _config: &SC,
+        packing: &TablePacking,
+        traces: &[(&NpoTypeId, &dyn Any)],
+        committed: &[Val<SC>],
+        circuit_extension_degree: u32,
+    ) -> Option<BatchTableInstance<SC>> {
+        if circuit_extension_degree as usize != D {
+            return None;
+        }
+        let op_type = NpoTypeId::blake2s_compress();
+        let (_, trace) = traces.iter().find(|(t, _)| **t == op_type)?;
+        let t = trace.downcast_ref::<Blake2sCompressTrace>()?;
+        if t.operations.is_empty()
+            || committed.len() != t.operations.len() * BLAKE2S_PREP_OP_WIDTH
+        {
+            return None;
+        }
+        Some(Self::instance::<SC>(packing, t, committed.to_vec()))
     }
 
     impl_table_prover_batch_instances_from_base!(batch_instance_base);

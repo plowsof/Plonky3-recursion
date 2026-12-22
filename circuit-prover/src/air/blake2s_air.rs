@@ -135,16 +135,45 @@ impl<F: PrimeField64, const D: usize> Blake2sCompressAir<F, D> {
                     .enumerate()
                 {
                     out[..NUM_ROUND_ROW_COLS].copy_from_slice(row);
-                    for s in 0..BUS_SLOTS {
-                        out[NUM_ROUND_ROW_COLS + s] = match slot(p, s) {
-                            Slot::Input(j) => F::from_u16(limbs[j]),
-                            Slot::Output(j) => F::from_u16(limbs[BLAKE2S_INPUT_LIMBS + j]),
-                            Slot::Empty => F::ZERO,
-                        };
-                    }
+                    fill_bus_row(&limbs, p, &mut out[NUM_ROUND_ROW_COLS..]);
                 }
             });
         RowMajorMatrix::new(values, BLAKE2S_COMPRESS_WIDTH)
+    }
+
+    /// The last [`BUS_SLOTS`] columns of [`Self::trace_to_matrix`] alone.
+    ///
+    /// They hold every call's input and output limbs, which determine the other columns, and they
+    /// are the only main columns the lookups read.
+    pub fn bus_trace_to_matrix(
+        ops: &[Blake2sCompressCircuitRow],
+        height: usize,
+    ) -> RowMajorMatrix<F> {
+        assert!(height.is_power_of_two() && height >= ops.len() * ROWS_PER_COMPRESSION);
+        let mut values = F::zero_vec(height * BUS_SLOTS);
+        values
+            .par_chunks_exact_mut(BUS_SLOTS * ROWS_PER_COMPRESSION)
+            .zip(ops.par_iter())
+            .for_each(|(chunk, op)| {
+                let mut words = op.input.to_vec();
+                words.extend_from_slice(&blake2s_compress(&op.input));
+                let limbs = words_to_limbs(&words);
+                for (p, out) in chunk.chunks_exact_mut(BUS_SLOTS).enumerate() {
+                    fill_bus_row(&limbs, p, out);
+                }
+            });
+        RowMajorMatrix::new(values, BUS_SLOTS)
+    }
+}
+
+/// Row `p`'s bus columns for a compression with these input and output limbs.
+fn fill_bus_row<F: PrimeCharacteristicRing>(limbs: &[u16], p: usize, out: &mut [F]) {
+    for (s, cell) in out.iter_mut().enumerate() {
+        *cell = match slot(p, s) {
+            Slot::Input(j) => F::from_u16(limbs[j]),
+            Slot::Output(j) => F::from_u16(limbs[BLAKE2S_INPUT_LIMBS + j]),
+            Slot::Empty => F::ZERO,
+        };
     }
 }
 
@@ -160,30 +189,25 @@ impl<F: PrimeField64, const D: usize> BaseAir<F> for Blake2sCompressAir<F, D> {
     fn preprocessed_trace(&self) -> Option<RowMajorMatrix<F>> {
         let height = Self::height_for(self.num_ops(), self.min_height);
         let mut values = F::zero_vec(height * BLAKE2S_PREP_ROW_WIDTH);
-        for (rows, prep) in values
-            .chunks_exact_mut(BLAKE2S_PREP_ROW_WIDTH * ROWS_PER_COMPRESSION)
-            .zip(
-                self.preprocessed
-                    .as_chunks::<BLAKE2S_PREP_OP_WIDTH>()
-                    .0
-                    .iter(),
-            )
-        {
-            let active = prep[0];
-            let outputs = &prep[1 + BLAKE2S_INPUT_LIMBS..];
-            for (p, row) in rows.chunks_exact_mut(BLAKE2S_PREP_ROW_WIDTH).enumerate() {
-                row[SEL + p] = F::ONE;
-                for s in 0..BUS_SLOTS {
-                    let (idx, mult) = match slot(p, s) {
-                        Slot::Input(j) => (prep[1 + j], -active),
-                        Slot::Output(j) => (outputs[2 * j], outputs[2 * j + 1]),
-                        Slot::Empty => (F::ZERO, F::ZERO),
-                    };
-                    row[s] = idx;
-                    row[MULT + s] = mult;
+        values
+            .par_chunks_exact_mut(BLAKE2S_PREP_ROW_WIDTH * ROWS_PER_COMPRESSION)
+            .zip(self.preprocessed.par_chunks_exact(BLAKE2S_PREP_OP_WIDTH))
+            .for_each(|(rows, prep)| {
+                let active = prep[0];
+                let outputs = &prep[1 + BLAKE2S_INPUT_LIMBS..];
+                for (p, row) in rows.chunks_exact_mut(BLAKE2S_PREP_ROW_WIDTH).enumerate() {
+                    row[SEL + p] = F::ONE;
+                    for s in 0..BUS_SLOTS {
+                        let (idx, mult) = match slot(p, s) {
+                            Slot::Input(j) => (prep[1 + j], -active),
+                            Slot::Output(j) => (outputs[2 * j], outputs[2 * j + 1]),
+                            Slot::Empty => (F::ZERO, F::ZERO),
+                        };
+                        row[s] = idx;
+                        row[MULT + s] = mult;
+                    }
                 }
-            }
-        }
+            });
         Some(RowMajorMatrix::new(values, BLAKE2S_PREP_ROW_WIDTH))
     }
 
@@ -251,6 +275,31 @@ mod tests {
     use p3_matrix::Matrix;
 
     use super::*;
+
+    /// The bus trace is the full trace's last columns, padding rows included.
+    #[test]
+    fn bus_trace_is_the_last_columns() {
+        let ops: Vec<_> = (1..6u32)
+            .map(|seed| Blake2sCompressCircuitRow {
+                input_wids: vec![],
+                output_wids: vec![],
+                input: core::array::from_fn(|i| {
+                    seed.wrapping_mul(0x9e37_79b9).rotate_left(i as u32)
+                }),
+            })
+            .collect();
+        let height = Blake2sCompressAir::<KoalaBear, 8>::height_for(ops.len(), 128);
+        let full = Blake2sCompressAir::<KoalaBear, 8>::trace_to_matrix(&ops, height);
+        let bus = Blake2sCompressAir::<KoalaBear, 8>::bus_trace_to_matrix(&ops, height);
+        assert_eq!(bus.height(), height);
+        for (all, last) in full
+            .values
+            .chunks_exact(BLAKE2S_COMPRESS_WIDTH)
+            .zip(bus.values.chunks_exact(BUS_SLOTS))
+        {
+            assert_eq!(&all[NUM_ROUND_ROW_COLS..], last);
+        }
+    }
 
     /// The last row of each compression holds its output limbs.
     #[test]
