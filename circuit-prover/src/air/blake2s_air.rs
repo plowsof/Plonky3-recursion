@@ -29,8 +29,8 @@ use p3_blake2s_circuit_air::{
     generate_round_rows, input_limbs,
 };
 use p3_circuit::ops::{
-    BLAKE2S_INPUT_LIMBS, BLAKE2S_OUTPUT_LIMBS, Blake2sCompressCircuitRow, blake2s_compress,
-    words_to_limbs,
+    BLAKE2S_INPUT_LIMBS, BLAKE2S_INPUT_WORDS, BLAKE2S_OUTPUT_LIMBS, Blake2sCompressCircuitRow,
+    blake2s_compress, words_to_limbs,
 };
 use p3_field::{PrimeCharacteristicRing, PrimeField64};
 use p3_lookup::{Count, InteractionBuilder};
@@ -115,29 +115,7 @@ impl<F: PrimeField64, const D: usize> Blake2sCompressAir<F, D> {
         values
             .par_chunks_exact_mut(BLAKE2S_COMPRESS_WIDTH * ROWS_PER_COMPRESSION)
             .zip(ops.par_iter())
-            .for_each(|(chunk, op)| {
-                let mut rows = F::zero_vec(ROWS_PER_COMPRESSION * NUM_ROUND_ROW_COLS);
-                {
-                    let (prefix, cols, suffix) =
-                        unsafe { rows.align_to_mut::<Blake2sRoundRowCols<F>>() };
-                    assert!(
-                        prefix.is_empty() && suffix.is_empty(),
-                        "Alignment should match"
-                    );
-                    generate_round_rows(cols, &op.input);
-                }
-                let mut words = op.input.to_vec();
-                words.extend_from_slice(&blake2s_compress(&op.input));
-                let limbs = words_to_limbs(&words);
-                for (p, (out, row)) in chunk
-                    .chunks_exact_mut(BLAKE2S_COMPRESS_WIDTH)
-                    .zip(rows.chunks_exact(NUM_ROUND_ROW_COLS))
-                    .enumerate()
-                {
-                    out[..NUM_ROUND_ROW_COLS].copy_from_slice(row);
-                    fill_bus_row(&limbs, p, &mut out[NUM_ROUND_ROW_COLS..]);
-                }
-            });
+            .for_each(|(chunk, op)| fill_call(&op.input, chunk));
         RowMajorMatrix::new(values, BLAKE2S_COMPRESS_WIDTH)
     }
 
@@ -163,6 +141,72 @@ impl<F: PrimeField64, const D: usize> Blake2sCompressAir<F, D> {
                 }
             });
         RowMajorMatrix::new(values, BUS_SLOTS)
+    }
+
+    /// Write the table of [`Self::trace_to_matrix`] into `out`, which holds zeros, from its last
+    /// [`BUS_SLOTS`] columns alone ([`Self::bus_trace_to_matrix`]).
+    ///
+    /// Padding rows are left untouched. Returns false, with `out` unfinished, if `bus` does not
+    /// hold such a table's columns.
+    pub fn trace_from_bus(bus: &[F], out: &mut [F]) -> bool {
+        const BUS: usize = BUS_SLOTS * ROWS_PER_COMPRESSION;
+        const ALL: usize = BLAKE2S_COMPRESS_WIDTH * ROWS_PER_COMPRESSION;
+        let height = bus.len() / BUS_SLOTS;
+        let padding = bus.chunks_exact(BUS).remainder();
+        if bus.len() != height * BUS_SLOTS
+            || out.len() != height * BLAKE2S_COMPRESS_WIDTH
+            || !padding.iter().all(F::is_zero)
+        {
+            return false;
+        }
+        out.par_chunks_exact_mut(ALL)
+            .zip(bus.par_chunks_exact(BUS))
+            .all(|(rows, given)| {
+                // No compression has only zeros as its inputs and outputs.
+                if given.iter().all(F::is_zero) {
+                    return true;
+                }
+                let mut limbs = [0u16; BLAKE2S_INPUT_LIMBS];
+                for (i, value) in given.iter().enumerate() {
+                    if let Slot::Input(j) = slot(i / BUS_SLOTS, i % BUS_SLOTS) {
+                        let Ok(limb) = u16::try_from(value.as_canonical_u64()) else {
+                            return false;
+                        };
+                        limbs[j] = limb;
+                    }
+                }
+                let input: [u32; BLAKE2S_INPUT_WORDS] = core::array::from_fn(|i| {
+                    u32::from(limbs[2 * i]) | (u32::from(limbs[2 * i + 1]) << 16)
+                });
+                fill_call(&input, rows);
+                rows.chunks_exact(BLAKE2S_COMPRESS_WIDTH)
+                    .zip(given.chunks_exact(BUS_SLOTS))
+                    .all(|(row, last)| row[NUM_ROUND_ROW_COLS..] == *last)
+            })
+    }
+}
+
+/// One compression's rows of the main trace.
+fn fill_call<F: PrimeField64>(input: &[u32; BLAKE2S_INPUT_WORDS], out: &mut [F]) {
+    let mut rows = F::zero_vec(ROWS_PER_COMPRESSION * NUM_ROUND_ROW_COLS);
+    {
+        let (prefix, cols, suffix) = unsafe { rows.align_to_mut::<Blake2sRoundRowCols<F>>() };
+        assert!(
+            prefix.is_empty() && suffix.is_empty(),
+            "Alignment should match"
+        );
+        generate_round_rows(cols, input);
+    }
+    let mut words = input.to_vec();
+    words.extend_from_slice(&blake2s_compress(input));
+    let limbs = words_to_limbs(&words);
+    for (p, (out, row)) in out
+        .chunks_exact_mut(BLAKE2S_COMPRESS_WIDTH)
+        .zip(rows.chunks_exact(NUM_ROUND_ROW_COLS))
+        .enumerate()
+    {
+        out[..NUM_ROUND_ROW_COLS].copy_from_slice(row);
+        fill_bus_row(&limbs, p, &mut out[NUM_ROUND_ROW_COLS..]);
     }
 }
 
@@ -270,7 +314,6 @@ where
 
 #[cfg(test)]
 mod tests {
-    use p3_circuit::ops::BLAKE2S_INPUT_WORDS;
     use p3_koala_bear::KoalaBear;
     use p3_matrix::Matrix;
 
@@ -299,6 +342,43 @@ mod tests {
         {
             assert_eq!(&all[NUM_ROUND_ROW_COLS..], last);
         }
+    }
+
+    /// The whole table comes back from the bus trace, and a changed limb is noticed.
+    #[test]
+    fn table_from_the_bus_trace() {
+        let mut inputs: Vec<[u32; BLAKE2S_INPUT_WORDS]> = (1..6u32)
+            .map(|seed| {
+                core::array::from_fn(|i| seed.wrapping_mul(0x9e37_79b9).rotate_left(i as u32))
+            })
+            .collect();
+        // Not padding, though every input is zero.
+        inputs.insert(2, [0; BLAKE2S_INPUT_WORDS]);
+        let ops: Vec<_> = inputs
+            .iter()
+            .map(|&input| Blake2sCompressCircuitRow {
+                input_wids: vec![],
+                output_wids: vec![],
+                input,
+            })
+            .collect();
+        type Table = Blake2sCompressAir<KoalaBear, 8>;
+        let height = Table::height_for(ops.len(), 128);
+        let full = Table::trace_to_matrix(&ops, height).values;
+        let bus = Table::bus_trace_to_matrix(&ops, height).values;
+        let mut made = KoalaBear::zero_vec(full.len());
+        assert!(Table::trace_from_bus(&bus, &mut made));
+        assert_eq!(made, full);
+
+        let output = (ROWS_PER_COMPRESSION - 1) * BUS_SLOTS;
+        let padding = ops.len() * ROWS_PER_COMPRESSION * BUS_SLOTS;
+        for changed in [0, output, 4 * BUS_SLOTS, padding, bus.len() - 1] {
+            let mut bus = bus.clone();
+            bus[changed] += KoalaBear::ONE;
+            let mut made = KoalaBear::zero_vec(full.len());
+            assert!(!Table::trace_from_bus(&bus, &mut made), "limb {changed}");
+        }
+        assert!(!Table::trace_from_bus(&bus, &mut made[1..]));
     }
 
     /// The last row of each compression holds its output limbs.
